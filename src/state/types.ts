@@ -173,7 +173,26 @@ export type BudgetState = {
   paycheckDate?: number; // 1-31
   monthlyLimit: number; // Will be deprecated in favor of sum(categories) + extra incomes, but kept for legacy compat during transition
   categoryLimits: Partial<Record<string, number>>; // Keyed by category ID now
+  split?: BudgetSplit;
+  /** The day setup was finished. Days of that month before it were spent from money the app never saw. */
+  startedOn?: string;
 };
+
+/**
+ * What the user wants to set aside each month. Bills, SIPs and goals already entered are never
+ * counted below what they cost, so these are amounts "at least" this high.
+ */
+export type BudgetSplit = {
+  bills: number;
+  invest: number;
+  goals: number;
+  /** The user's own parts, such as "Parents". Each has a category of the same name. */
+  own: { name: string; amount: number }[];
+};
+
+export type CurrencyCode = "INR" | "USD" | "EUR" | "GBP" | "AED";
+export type HelpTopic = "see" | "less" | "save" | "invest" | "loan";
+export type TipId = "Today" | "Insights" | "Plan" | "Invest";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -198,9 +217,13 @@ export type PaymentQueueItem = {
 
 export type UserPreferences = {
   dailyReminder: boolean;
-  currency: "INR";
-  compactMode: boolean;
-  themeMode: ThemeMode;
+  currency: CurrencyCode;
+  name?: string;
+  isSetUp?: boolean;
+  helpWith?: HelpTopic[];
+  tipsSeen?: TipId[];
+  /** On unless turned off. */
+  vibration?: boolean;
   isPrivacyEnabled: boolean;
   biometricLock: boolean;
   dailyLimit?: number;

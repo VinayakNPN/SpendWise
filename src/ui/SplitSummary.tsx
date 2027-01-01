@@ -4,12 +4,15 @@ import { useFinance } from '../utils/useFinance';
 import { useLargeText } from './motion';
 import { SplitBar, T, usePalette } from './index';
 
-export type Split = { bills: number; invest: number; goals: number; spend: number };
+export type Split = { bills: number; invest: number; goals: number; own: number; spend: number };
 
-const LABELS: [keyof Split, string][] = [['bills', 'Bills'], ['invest', 'Invest'], ['goals', 'Goals'], ['spend', 'Spend']];
+/** On Today, the user's own parts count with the bills: both are spoken for. */
+type Shown = Omit<Split, 'own'>;
+const LABELS: [keyof Shown, string][] = [['bills', 'Bills'], ['invest', 'Invest'], ['goals', 'Goals'], ['spend', 'Spend']];
 
 /** Where the month's pay goes: one bar and its four amounts. */
-export const SplitSummary = ({ parts }: { parts: Split }) => {
+export const SplitSummary = ({ parts: { own, ...rest } }: { parts: Split }) => {
+  const parts: Shown = { ...rest, bills: rest.bills + own };
   const palette = usePalette();
   const isLarge = useLargeText();
   const { formatMoney } = useFinance();

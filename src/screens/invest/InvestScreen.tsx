@@ -9,6 +9,7 @@ import { Button, Note, Rise, Row, Screen, SplitBar, T, TextButton, usePalette } 
 import { calculateNetWorth } from '../../utils/finance';
 import { currentSipTerms, kindOf, valueInvestment, Valuation } from '../../utils/investments';
 import { computeDynamicPFBalance, epfRate } from '../../utils/pfCalculator';
+import { Tip } from '../../ui/Tip';
 import { useFinance } from '../../utils/useFinance';
 import { dayAndMonth, gainText, KIND_COLOR, ordinal, shortDate } from './shared';
 
@@ -96,7 +97,8 @@ export const InvestScreen = () => {
           <T color={palette.muted}>Add your PF, deposits, funds and shares to see them in one place. It is a record only, so nothing is bought or sold.</T>
           <Button kind="marigold" label="Add the first one" onPress={() => navigation.navigate('AddInvestment')} />
         </Rise>
-      ) : lines.map((line, index) => (
+      ) : <View style={{ marginTop: 12 }}><Tip id="Invest" /></View>}
+      {lines.map((line, index) => (
         <Rise key={line.key} delay={Math.min(index, 6) * 40}>
           <Row swatch={line.color} title={line.name} detail={line.detail} amount={formatMoney(line.amount)} note={line.note} noteColor={line.noteColor} onPress={line.onPress} />
         </Rise>
@@ -112,7 +114,7 @@ export const InvestScreen = () => {
         </View>
       )}
 
-      <Row title="Net worth" amount={formatMoney(netWorth)} onPress={() => navigation.navigate('NetWorthBreakdown')} isLast />
+      <Row title="Net worth" amount={formatMoney(netWorth)} onPress={() => navigation.navigate('NetWorth')} isLast />
     </Screen>
   );
 };

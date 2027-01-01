@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import {
   getAllExpenses, addExpense as dbAddExpense, deleteExpense as dbDeleteExpense, updateExpense as dbUpdateExpense, undeleteExpense as dbUndeleteExpense, undoAddExpense, getCheckIns, checkIn,
@@ -222,7 +222,8 @@ export const useUpdateCategoryMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<Category> }) => dbUpdateCategory(id, patch),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['categories'] }),
+    // A new name also changes the entries and bills that use it
+    onSuccess: () => ['categories', 'expenses', 'recurringPayments'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     onError: (error: any) => Alert.alert('Database Error', `Failed to update category: ${error.message}`),
   });
 };
@@ -398,8 +399,8 @@ export const useDeleteDebtMutation = () => {
 export const useAddDebtPaymentMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ debtId, amount, notes }: { debtId: string; amount: number; notes?: string }) => dbAddDebtPayment(debtId, amount, notes),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['debts'] }),
+    mutationFn: async ({ debtId, amount, accountId }: { debtId: string; amount: number; accountId?: string }) => dbAddDebtPayment(debtId, amount, accountId),
+    onSuccess: () => ['debts', 'debtPayments', 'expenses', 'checkIns'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] })),
   });
 };
 
@@ -512,4 +513,17 @@ export const useDeletePaymentQueueItemMutation = () => {
     mutationFn: async (id: string) => dbDeleteQueueItem(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['paymentQueue'] }),
   });
+};
+
+// --- START ---
+/**
+ * Reads everything from the phone at once. Forms take their first values from these lists when they
+ * open, so the lists must be there before the first screen, and again after a restore or a shared picture.
+ */
+export const loadEverything = (client: QueryClient) => {
+  const lists: Record<string, () => unknown> = {
+    expenses: getAllExpenses, checkIns: getCheckIns, investments: getInvestments, goals: getGoals, categories: getCategories,
+    incomes: getIncomes, accounts: getAccounts, recurringPayments: getRecurringPayments, debts: getDebts, paymentQueue: getPaymentQueueItems,
+  };
+  Object.entries(lists).forEach(([key, read]) => client.setQueryData([key], read()));
 };

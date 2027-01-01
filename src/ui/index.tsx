@@ -47,8 +47,15 @@ export const Rise = ({ delay = 0, children, style }: { delay?: number; children:
   return <Animated.View style={[style, riseStyle]}>{children}</Animated.View>;
 };
 
-/** A bar split by amount, which grows from the left when it appears. */
-export const SplitBar = ({ parts }: { parts: { key: string; amount: number; color: string }[] }) => {
+const SplitPart = ({ amount, color }: { amount: number; color: string }) => {
+  const size = useSharedValue(amount);
+  useEffect(() => { size.value = withTiming(amount, move(DURATION.change)); }, [amount, size]);
+  const style = useAnimatedStyle(() => ({ flexGrow: size.value }));
+  return <Animated.View style={[{ flexBasis: 0, backgroundColor: color }, style]} />;
+};
+
+/** A bar split by amount. It grows from the left when it appears, and its parts resize when they change. */
+export const SplitBar = ({ parts, height = 16 }: { parts: { key: string; amount: number; color: string }[]; height?: number }) => {
   const grow = useSharedValue(0);
   useEffect(() => {
     grow.value = withDelay(100, withTiming(1, move(DURATION.moment)));
@@ -58,14 +65,14 @@ export const SplitBar = ({ parts }: { parts: { key: string; amount: number; colo
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ flexDirection: 'row', gap: 3, height: 16, borderRadius: 8, overflow: 'hidden', transformOrigin: 'left' }, growStyle]}
+      style={[{ flexDirection: 'row', gap: 3, height, borderRadius: 8, overflow: 'hidden', transformOrigin: 'left' }, growStyle]}
     >
-      {parts.filter((part) => part.amount > 0).map((part) => <View key={part.key} style={{ flex: part.amount, backgroundColor: part.color }} />)}
+      {parts.filter((part) => part.amount > 0).map((part) => <SplitPart key={part.key} amount={part.amount} color={part.color} />)}
     </Animated.View>
   );
 };
 
-type ButtonProps = { label: string; onPress: () => void; kind?: 'marigold' | 'strong' | 'outline' | 'onMarigold' | 'onMarigoldOutline'; disabled?: boolean };
+type ButtonProps = { label: string; onPress: () => void; kind?: 'marigold' | 'strong' | 'outline' | 'onMarigold' | 'onMarigoldOutline' | 'outlineOnLeaf'; disabled?: boolean };
 
 export const Button = ({ label, onPress, kind = 'strong', disabled = false }: ButtonProps) => {
   const palette = usePalette();
@@ -75,6 +82,7 @@ export const Button = ({ label, onPress, kind = 'strong', disabled = false }: Bu
     outline: { backgroundColor: 'transparent', color: palette.text, borderColor: palette.rule },
     onMarigold: { backgroundColor: palette.onMarigold, color: '#FFFFFF' },
     onMarigoldOutline: { backgroundColor: 'transparent', color: palette.onMarigold, borderColor: palette.onMarigold },
+    outlineOnLeaf: { backgroundColor: 'transparent', color: palette.onLeaf, borderColor: palette.onLeaf },
   }[kind];
   return (
     <PressableScale
@@ -135,6 +143,42 @@ export const Field = ({ label, hint, ...input }: TextInputProps & { label: strin
         {...input}
         style={{ flex: 1, minWidth: 110, minHeight: 56, padding: 0, textAlign: 'right', color: palette.text, fontFamily: FONTS[600], fontSize: 22 }}
       />
+    </View>
+  );
+};
+
+/** How much of a limit is used: ink on sand, full when it is passed. */
+export const LimitBar = ({ used }: { used: number }) => {
+  const palette = usePalette();
+  const width = useSharedValue(0);
+  useEffect(() => { width.value = withTiming(Math.max(0, Math.min(1, used)), move(DURATION.enter)); }, [used, width]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: width.value }] }));
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 8, borderRadius: 8, overflow: 'hidden', backgroundColor: palette.soft }}>
+      <Animated.View style={[{ height: 8, borderRadius: 8, backgroundColor: palette.strong, transformOrigin: 'left' }, style]} />
+    </View>
+  );
+};
+
+/** Opens a group of rows, with at most one action for it. */
+export const SectionTitle = ({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) => (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, minHeight: 48 }}>
+    <T size={18} weight={700} accessibilityRole="header">{title}</T>
+    {action && onAction ? <TextButton label={action} onPress={onAction} /> : null}
+  </View>
+);
+
+/** The start of every screen opened over the tabs. */
+export const PageTitle = ({ title, detail, icon = 'arrow-left', onBack, action }: { title: string; detail?: string; icon?: 'arrow-left' | 'x'; onBack: () => void; action?: React.ReactNode }) => {
+  const palette = usePalette();
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <IconButton icon={icon} label={icon === 'x' ? 'Close' : 'Back'} onPress={onBack} />
+        {action}
+      </View>
+      <T size={30} weight={700} accessibilityRole="header">{title}</T>
+      {detail ? <T color={palette.muted} style={{ marginTop: 4 }}>{detail}</T> : null}
     </View>
   );
 };
@@ -226,9 +270,11 @@ type ScreenProps = {
   belowHeader?: React.ReactNode;
   footer?: React.ReactNode;
   footerTone?: 'page' | 'marigold' | 'leaf';
+  /** Colours the whole screen, for the few that are one bright moment. */
+  tone?: 'page' | 'marigold' | 'leaf';
 };
 
-export const Screen = ({ children, header, headerTone = 'leaf', belowHeader, footer, footerTone = 'page' }: ScreenProps) => {
+export const Screen = ({ children, header, headerTone = 'leaf', belowHeader, footer, footerTone = 'page', tone = 'page' }: ScreenProps) => {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -239,9 +285,9 @@ export const Screen = ({ children, header, headerTone = 'leaf', belowHeader, foo
   const top = insets.top + 8;
   const bottom = isInTabs ? 0 : insets.bottom;
   const tones = { today: palette.today.background, marigold: palette.marigold, leaf: palette.leaf, page: palette.page };
-  const hasLightText = header ? headerTone === 'leaf' || (headerTone === 'today' && isDark) : isDark;
+  const hasLightText = header ? headerTone === 'leaf' || (headerTone === 'today' && isDark) : tone === 'leaf' || (tone === 'page' && isDark);
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: palette.page }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: tones[tone] }}>
       {isFocused && <StatusBar style={hasLightText ? 'light' : 'dark'} />}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 + (footer ? 0 : bottom) + (isInTabs ? PLUS_OVERLAP : 0) }}>
         {header ? <View style={{ backgroundColor: tones[headerTone], paddingTop: top, paddingHorizontal: gutter, paddingBottom: 20 }}>{header}</View> : null}

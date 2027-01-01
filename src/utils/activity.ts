@@ -16,7 +16,7 @@ export const searchEntries = (entries: Expense[], accounts: Account[], query: st
     if (!MATCHES[filter](entry)) return false;
     const ids = [entry.account_id, entry.from_account_id, entry.to_account_id];
     const text = [entry.name, entry.category, entry.note, ...ids.map((id) => id && names[id])].filter(Boolean).join(' ').toLowerCase();
-    return words.every((word) => text.includes(word) || Number(word.replace(/[₹,]/g, '')) === entry.amount);
+    return words.every((word) => text.includes(word) || Number(word.replace(/[₹$€£,]/g, '')) === entry.amount);
   });
 };
 

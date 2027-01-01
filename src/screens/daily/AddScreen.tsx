@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format, isToday, isYesterday } from 'date-fns';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,13 +8,15 @@ import { suggestForMerchant } from '../../services/merchantIntelligence';
 import { useAccountsQuery, useAddExpenseMutation, useCategoriesQuery, useCheckInsQuery, useDeleteExpenseMutation, useExpensesQuery, useUndeleteExpenseMutation, useUndoAddExpenseMutation, useUpdateExpenseMutation } from '../../state/queries';
 import type { Expense } from '../../state/types';
 import { useToday } from '../../state/useToday';
-import { Button, Chip, IconButton, Screen, T, usePalette } from '../../ui';
+import { Button, IconButton, Screen, T, usePalette } from '../../ui';
 import { categoryIcon } from '../../ui/categoryIcon';
 import { haptics } from '../../ui/haptics';
+import { ChipLine, Selector } from '../../ui/inputs';
 import { DURATION } from '../../ui/motion';
 import { Sheet } from '../../ui/Sheet';
 import { useSnackbar } from '../../ui/Snackbar';
 import { Draft, draftFromEntry, entryFromDraft, EntryType, findDraftProblem, pressKey, timesLogged } from '../../utils/entry';
+import { CURRENCIES } from '../../utils/money';
 import { guessCategory, parseQuickAdd } from '../../utils/quickAdd';
 import { streakInfo } from '../../utils/streak';
 import { useFinance } from '../../utils/useFinance';
@@ -28,42 +29,12 @@ const SHORT_SCREEN = 760;
 
 const dayLabel = (date: Date) => (isToday(date) ? 'Today' : isYesterday(date) ? 'Yesterday' : format(date, 'EEE d MMM'));
 
-/** A value that opens its choices when tapped. */
-const Selector = ({ label, value, isOpen, onPress }: { label: string; value: string; isOpen?: boolean; onPress: () => void }) => {
-  const palette = usePalette();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} accessibilityState={{ expanded: isOpen }} onPress={onPress} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 }}>
-      <T weight={600} numberOfLines={1} style={{ flex: 1 }}>{value}</T>
-      <Feather name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={palette.muted} />
-    </Pressable>
-  );
-};
-
-/** One line of chips that scrolls to the picked one, so an automatic pick is always seen. */
-const ChipLine = ({ options, selected, onPick }: { options: { id: string; label: string; icon?: keyof typeof Feather.glyphMap }[]; selected: string; onPick: (id: string) => void }) => {
-  const scroller = useRef<ScrollView>(null);
-  const places = useRef<Record<string, number>>({});
-  useEffect(() => {
-    const x = places.current[selected];
-    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - 24), animated: true });
-  }, [selected]);
-  return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }}>
-      {options.map(({ id, label, icon }) => (
-        <View key={id} onLayout={(event) => { places.current[id] = event.nativeEvent.layout.x; }}>
-          <Chip label={label} icon={icon} selected={selected === id} onPress={() => onPick(id)} />
-        </View>
-      ))}
-    </ScrollView>
-  );
-};
-
 const EntrySheet = ({ entry }: { entry?: Expense }) => {
   const navigation = useNavigation<any>();
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { formatMoney } = useFinance();
+  const { formatMoney, currency } = useFinance();
   const showMessage = useSnackbar();
   const { data: categories = [] } = useCategoriesQuery();
   const { data: accounts = [] } = useAccountsQuery();
@@ -149,7 +120,9 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
       return;
     }
     Keyboard.dismiss();
-    const saved = entryFromDraft(draft, accounts, isEditing);
+    const drafted = entryFromDraft(draft, accounts, isEditing);
+    // Correcting a balance is not spending, and editing the correction must not turn it into some
+    const saved = entry?.type === 'ADJUSTMENT' && drafted.type === 'EXPENSE' ? { ...drafted, type: entry.type } : drafted;
     if (entry) {
       const { id, name, category, date, type, account_id, from_account_id, to_account_id, merchant_name } = entry;
       const original = { name, amount: entry.amount, category, date, type, account_id, from_account_id, to_account_id, merchant_name };
@@ -194,7 +167,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
 
   const isShort = height < SHORT_SCREEN;
   const isTransfer = draft.type === 'TRANSFER';
-  const shownAmount = `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const shownAmount = `${CURRENCIES[currency].symbol}${amount.toLocaleString(CURRENCIES[currency].locale, { maximumFractionDigits: 2 })}`;
   const isBigAmount = !isShort && shownAmount.length <= 7;
   const needsAccounts = isTransfer && accounts.length < 2;
 

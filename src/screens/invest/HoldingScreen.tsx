@@ -1,79 +1,16 @@
 import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { PressableScale } from '../../components/PressableScale';
 import { useChangeSipMutation, useDeleteInvestmentMutation, useInvestmentsQuery, useSkipSipMutation } from '../../state/queries';
 import type { Investment } from '../../state/types';
 import { Button, IconButton, Rise, Screen, T, TextButton, usePalette } from '../../ui';
-import { haptics } from '../../ui/haptics';
-import { DURATION, move } from '../../ui/motion';
+import { DayPicker, Stepper } from '../../ui/inputs';
 import { dayInMonth, localMonthKey } from '../../utils/dates';
 import { currentSipTerms, firstMonthForChange, kindOf, nextInstalment, sipInstalments, valueInvestment } from '../../utils/investments';
 import { useFinance } from '../../utils/useFinance';
 import { confirmRemove, dayAndMonth, gainText, ordinal, shortDate } from './shared';
 
-const AMOUNT_STEP = 500;
 const DEFAULT_SIP = 1000;
-const SIP_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
-
-const Stepper = ({ amount, onChange }: { amount: number; onChange: (amount: number) => void }) => {
-  const palette = usePalette();
-  const { formatMoney } = useFinance();
-  const step = (by: number, label: string, sign: string) => (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => { haptics.tick(); onChange(Math.max(AMOUNT_STEP, amount + by)); }}
-      style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: palette.soft, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <T size={22} weight={700}>{sign}</T>
-    </PressableScale>
-  );
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 }}>
-      <T size={18} weight={600}>Each month</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {step(-AMOUNT_STEP, `Lower by ${AMOUNT_STEP} rupees`, '−')}
-        <T size={30} weight={700} style={{ minWidth: 104, textAlign: 'center' }} accessibilityLiveRegion="polite">{formatMoney(amount)}</T>
-        {step(AMOUNT_STEP, `Raise by ${AMOUNT_STEP} rupees`, '+')}
-      </View>
-    </View>
-  );
-};
-
-const DAY_HEIGHT = 48;
-
-/** Days 1 to 28, which exist in every month. The marker slides to the picked day. */
-const DayPicker = ({ day, onChange }: { day: number; onChange: (day: number) => void }) => {
-  const palette = usePalette();
-  const [cell, setCell] = useState(0);
-  const x = ((day - 1) % 7) * cell;
-  const y = Math.floor((day - 1) / 7) * DAY_HEIGHT;
-  const markerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: withTiming(x, move(DURATION.change)) }, { translateY: withTiming(y, move(DURATION.change)) }],
-  }));
-  return (
-    <View onLayout={(event) => setCell(event.nativeEvent.layout.width / 7)} style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-      {cell > 0 && <Animated.View key={cell} style={[{ position: 'absolute', width: cell, height: DAY_HEIGHT, borderRadius: 16, backgroundColor: palette.leaf }, markerStyle]} />}
-      {SIP_DAYS.map((option) => {
-        const selected = option === day;
-        return (
-          <Pressable
-            key={option}
-            accessibilityRole="button"
-            accessibilityLabel={`Day ${option}`}
-            accessibilityState={{ selected }}
-            onPress={() => { if (!selected) { haptics.tick(); onChange(option); } }}
-            style={{ width: `${100 / 7}%`, height: DAY_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <T weight={selected ? 600 : 500} color={selected ? palette.onLeaf : palette.text} maxFontSizeMultiplier={1.5}>{option}</T>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-};
 
 /** Amount and date of a SIP. Past instalments are never touched. */
 const SipEditor = ({ investment }: { investment: Investment }) => {

@@ -41,21 +41,6 @@ test('a payday on the 31st gives back-to-back cycles through February', () => {
   assert.equal(january.end.getTime() + 1, february.start.getTime());
 });
 
-test('last month is really last month', () => {
-  setToday(at(2027, 1, 14));
-  const expenses = [spend(300, at(2027, 1, 2)), spend(900, at(2026, 12, 20)), spend(50, at(2026, 11, 20))];
-  assert.equal(finance.monthlySpend(expenses, 1), 300);
-  assert.equal(finance.monthlySpend(expenses, 1, -1), 900);
-});
-
-test('cash flow counts only income that belongs to this cycle', () => {
-  setToday(at(2027, 1, 14));
-  const income = (amount: number, date: Date, is_recurring: boolean): Income =>
-    ({ id: '', source: 's', amount, date: date.toISOString(), is_recurring });
-  const incomes = [income(5000, at(2026, 6, 1), false), income(700, at(2027, 1, 3), false), income(1000, at(2026, 6, 1), true)];
-  assert.equal(finance.monthlyExtraIncome(incomes), 1700);
-});
-
 test('net worth ignores a savings target and still counts a debt goal', () => {
   const worth = (goals: Goal[], moves: Expense[] = []) => finance.calculateNetWorth([bank], goals, [], [], moves).netWorth;
   assert.equal(worth([goal({})]), 50000);
@@ -65,21 +50,3 @@ test('net worth ignores a savings target and still counts a debt goal', () => {
   assert.equal(worth([goal({})], [saving]), 50000);
 });
 
-test('the no-spend streak needs real history', () => {
-  setToday(at(2027, 1, 14, 0, 30));
-  assert.equal(finance.currentNoSpendStreak([]), 0);
-  assert.equal(finance.currentNoSpendStreak([spend(10, at(2027, 1, 11))]), 3);
-  assert.equal(finance.currentNoSpendStreak([spend(10, at(2027, 1, 14, 0, 10))]), 0);
-  assert.equal(finance.getLast30DaysSpend([]).filter((day) => day.noSpend).length, 0);
-});
-
-test('the weekly change compares the same days and admits when it cannot', () => {
-  setToday(at(2027, 1, 13)); // Wednesday
-  const thisWeek = spend(300, at(2027, 1, 12));
-  const sameDaysLastWeek = spend(200, at(2027, 1, 5));
-  const laterLastWeek = spend(9000, at(2027, 1, 9));
-  assert.equal(finance.weeklyReport([thisWeek, sameDaysLastWeek, laterLastWeek]).diffPct, 50);
-  assert.equal(finance.weeklyReport([thisWeek]).diffPct, null);
-  assert.match(finance.describeWeeklyChange(50), /50% more/);
-  assert.match(finance.describeWeeklyChange(null), /no comparison/);
-});

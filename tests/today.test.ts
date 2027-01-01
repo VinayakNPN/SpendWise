@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { Expense } from '../src/state/types';
 import { guessCategory, parseQuickAdd } from '../src/utils/quickAdd';
 import { lastSevenDays, streakInfo } from '../src/utils/streak';
+import { suggestSplit } from '../src/utils/plan';
 import { biggestRise, comingUp, planToday } from '../src/utils/today';
 
 const now = new Date(2027, 0, 14, 19, 0);
@@ -18,7 +19,7 @@ const base = { now, categories, payments: [rent], debts: [], goals: [goal], inve
 
 test('today is what is left after bills, investments and goals, shared over the days left', () => {
   const plan = planToday({ ...base, expenses: [spend(9460, on(10)), spend(380, on(14))] });
-  assert.deepEqual(plan.parts, { bills: 16000, invest: 8000, goals: 4000, spend: 22000 });
+  assert.deepEqual(plan.parts, { bills: 16000, invest: 8000, goals: 4000, own: 0, spend: 22000 });
   assert.equal(plan.daysLeft, 18);
   assert.equal(plan.share, 696);
   assert.equal(plan.left, 316);
@@ -49,7 +50,7 @@ test('without take-home pay the monthly limit is used', () => {
 });
 
 test('coming up lists bills and the next SIP in date order', () => {
-  assert.deepEqual(comingUp([rent], [rd, sip], now).map((item) => item.name), ['Index fund', 'Rent']);
+  assert.deepEqual(comingUp([rent], [rd, sip], [], now).map((item) => item.name), ['Index fund', 'Rent']);
 });
 
 test('the biggest rise compares the same days of both months', () => {
@@ -77,4 +78,41 @@ test('quick add reads amounts the way people type them', () => {
   assert.deepEqual(parseQuickAdd('chai'), { name: 'Chai', amount: null });
   assert.equal(guessCategory('Swiggy', categories), 'Food');
   assert.equal(guessCategory('Uber', categories), undefined);
+});
+
+test('your own part is set aside, and paying it does not touch today', () => {
+  const split = { bills: 16000, invest: 8000, goals: 4000, own: [{ name: 'Parents', amount: 5000 }] };
+  const before = planToday({ ...base, expenses: [], budget: { ...base.budget, split } });
+  const after = planToday({ ...base, expenses: [spend(5000, on(14), 'Parents')], budget: { ...base.budget, split } });
+  assert.equal(before.parts?.spend, 17000);
+  assert.equal(after.left, before.left);
+  assert.equal(after.own[0].paid, 5000);
+});
+
+test('a split never hides a bill that costs more', () => {
+  const split = { bills: 1000, invest: 0, goals: 0, own: [] };
+  assert.deepEqual(planToday({ ...base, expenses: [], budget: { ...base.budget, split } }).parts, { bills: 16000, invest: 8000, goals: 4000, own: 0, spend: 22000 });
+});
+
+test('other income counts once, or every month when it repeats', () => {
+  const income = (date: string, is_recurring: boolean) => ({ id: date, source: 'Client', amount: 1000, date, is_recurring });
+  const plan = planToday({ ...base, expenses: [], incomes: [income(on(3), false), income(on(3, 9, -2), false), income(on(3, 9, -2), true), income(on(3, 9, 2), true)] });
+  assert.equal(plan.extra, 2000);
+  assert.equal(plan.takeHome, 52000);
+});
+
+test('someone who starts mid-month gets a normal day, not the whole month at once', () => {
+  const budget = { ...base.budget, startedOn: on(14, 18) };
+  const plan = planToday({ ...base, budget, expenses: [] });
+  assert.equal(plan.beforeStart, Math.round(22000 * 13 / 31));
+  assert.equal(plan.share, Math.floor(22000 / 31));
+  // Filling in an earlier day replaces part of the guess instead of adding to it
+  assert.equal(planToday({ ...base, budget, expenses: [spend(900, on(10))] }).share, plan.share);
+  // The next month is a full one
+  assert.equal(planToday({ ...base, now: new Date(2027, 1, 1, 9), budget, expenses: [] }).beforeStart, 0);
+});
+
+test('the starting split follows what someone asked for', () => {
+  assert.deepEqual(suggestSplit(50000, []), { bills: 15000, invest: 0, goals: 0, own: [] });
+  assert.deepEqual(suggestSplit(50000, ['loan', 'invest', 'save']), { bills: 20000, invest: 7500, goals: 5000, own: [] });
 });

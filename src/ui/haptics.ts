@@ -1,8 +1,12 @@
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
+let isOn = true;
+/** Set from Settings. */
+export const setVibration = (on: boolean) => { isOn = on; };
+
 const play = (type: Haptics.AndroidHaptics) => () => {
-  if (Platform.OS === 'android') Haptics.performAndroidHapticsAsync(type).catch(() => {});
+  if (isOn && Platform.OS === 'android') Haptics.performAndroidHapticsAsync(type).catch(() => {});
 };
 
 /** Vibrations follow the phone's own touch feedback setting. Plain buttons have none. */

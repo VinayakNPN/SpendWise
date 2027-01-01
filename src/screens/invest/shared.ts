@@ -7,12 +7,7 @@ export const KIND_COLOR: Record<InvestmentKind | 'PF', string> = {
   PF: '#FFB300', FUND: '#C9C3B7', FD: '#8DB79E', SHARES: '#E56A00', RD: '#CFE3D6',
 };
 
-/** Digits only, grouped the Indian way while typing. */
-export const groupDigits = (text: string) => {
-  const digits = text.replace(/[^0-9]/g, '').slice(0, 10);
-  return digits ? Number(digits).toLocaleString('en-IN') : '';
-};
-export const toNumber = (text: string) => Number(text.replace(/[^0-9.]/g, '')) || 0;
+export { toNumber } from '../../utils/money';
 
 export const DATE_FORMAT = 'dd/MM/yyyy';
 export const parseDate = (text: string): Date | null => {

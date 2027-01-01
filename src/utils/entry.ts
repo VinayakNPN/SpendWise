@@ -68,3 +68,9 @@ export const entryFromDraft = (draft: Draft, accounts: Account[], isEditing: boo
 /** How often this name and amount were already logged on the same day. Said after saving, never asked. */
 export const timesLogged = (entry: Pick<Expense, 'name' | 'amount' | 'date'>, expenses: Expense[]): number =>
   expenses.filter((other) => other.amount === entry.amount && other.name.toLowerCase() === entry.name.toLowerCase() && localDayKey(other.date) === localDayKey(entry.date)).length;
+
+const CLOSE_IN_TIME = 86_400_000;
+
+/** A spend of the same amount logged within a day, which a screenshot may be a second copy of. */
+export const possibleRepeat = (amount: number, date: Date, expenses: Expense[], exceptId?: string): Expense | undefined =>
+  expenses.find((other) => other.id !== exceptId && (other.type === 'EXPENSE' || !other.type) && other.amount === amount && Math.abs(new Date(other.date).getTime() - date.getTime()) <= CLOSE_IN_TIME);

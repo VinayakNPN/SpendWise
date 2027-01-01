@@ -5,13 +5,13 @@ import { useInvestmentsQuery, useSaveInvestmentValuesMutation } from '../../stat
 import { Button, IconButton, Screen, T, usePalette } from '../../ui';
 import { kindOf, valueInvestment } from '../../utils/investments';
 import { useFinance } from '../../utils/useFinance';
-import { dayAndMonth, gainText, groupDigits, toNumber } from './shared';
+import { dayAndMonth, gainText, toNumber } from './shared';
 
 /** One screen for every fund and share, so a monthly update takes under a minute. */
 export const UpdateValuesScreen = () => {
   const navigation = useNavigation<any>();
   const palette = usePalette();
-  const { formatMoney } = useFinance();
+  const { formatMoney, groupDigits, symbol } = useFinance();
   const { data: investments = [] } = useInvestmentsQuery();
   const { mutate: saveValues, isPending } = useSaveInvestmentValuesMutation();
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -54,9 +54,9 @@ export const UpdateValuesScreen = () => {
             </T>
             {valuedOn && !entered && <T size={14} color={palette.muted}>Last updated {dayAndMonth(valuedOn)}</T>}
           </View>
-          <T size={22} weight={700}>₹</T>
+          <T size={22} weight={700}>{symbol}</T>
           <TextInput
-            accessibilityLabel={`Worth of ${investment.name} today, in rupees`}
+            accessibilityLabel={`Worth of ${investment.name} today`}
             keyboardType="number-pad"
             value={entered ?? ''}
             placeholder={groupDigits(String(Math.round(value)))}

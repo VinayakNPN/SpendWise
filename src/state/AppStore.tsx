@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { setVibration } from "../ui/haptics";
 import type { BudgetState, UserPreferences } from "./types";
 
 type StoreType = {
@@ -24,8 +25,6 @@ const defaultBudget: BudgetState = {
 const defaultPreferences: UserPreferences = {
   dailyReminder: true,
   currency: "INR",
-  compactMode: false,
-  themeMode: "system",
   isPrivacyEnabled: false,
   biometricLock: false,
 };
@@ -37,18 +36,26 @@ export const AppStoreProvider = ({ children }: { children: React.ReactNode }) =>
   const [budget, setBudget] = useState<BudgetState>(defaultBudget);
   const [preferences, setPreferences] = useState<UserPreferences>(defaultPreferences);
 
-  useEffect(() => {
-    AsyncStorage.getItem(KEY).then((raw: any) => {
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      setBudget(parsed.budget ?? defaultBudget);
-      setPreferences(parsed.preferences ?? defaultPreferences);
-    });
-  }, []);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.setItem(KEY, JSON.stringify({ budget, preferences }));
-  }, [budget, preferences]);
+    AsyncStorage.getItem(KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        setBudget({ ...defaultBudget, ...parsed.budget });
+        setPreferences({ ...defaultPreferences, ...parsed.preferences });
+      })
+      .catch((error) => console.error("Saved settings could not be read:", error))
+      .finally(() => setIsLoaded(true));
+  }, []);
+
+  // Nothing is written before the saved settings are read, so defaults can't replace them
+  useEffect(() => {
+    if (isLoaded) AsyncStorage.setItem(KEY, JSON.stringify({ budget, preferences }));
+  }, [budget, preferences, isLoaded]);
+
+  useEffect(() => setVibration(preferences.vibration !== false), [preferences.vibration]);
 
   const value = useMemo<StoreType>(
     () => ({
@@ -59,6 +66,9 @@ export const AppStoreProvider = ({ children }: { children: React.ReactNode }) =>
     }),
     [budget, preferences]
   );
+
+  // The lock and setup screens depend on these, so nothing is shown until they are known
+  if (!isLoaded) return null;
 
   return <AppStore.Provider value={value}>{children}</AppStore.Provider>;
 };

@@ -14,7 +14,7 @@ const KEYWORDS: Record<string, string[]> = {
 
 /** Reads "swiggy 340", "uber ₹1,248" or "fridge 12k". The last number is the amount. */
 export const parseQuickAdd = (text: string): { name: string; amount: number | null } => {
-  const matches = [...text.matchAll(/(?:₹|\brs\.?)?\s*(\d[\d,]*(?:\.\d{1,2})?)(k)?(?![\w.])/gi)];
+  const matches = [...text.matchAll(/(?:[₹$€£]|\brs\.?|\baed)?\s*(\d[\d,]*(?:\.\d{1,2})?)(k)?(?![\w.])/gi)];
   const last = matches[matches.length - 1];
   const name = (last ? text.slice(0, last.index) + ' ' + text.slice(last.index! + last[0].length) : text).replace(/\s+/g, ' ').trim();
   return {

@@ -9,7 +9,7 @@ import { Button, Chip, Field, IconButton, Screen, T, usePalette } from '../../ui
 import { InvestmentKind, valueInvestment } from '../../utils/investments';
 import { computeDynamicPFBalance, epfRate } from '../../utils/pfCalculator';
 import { useFinance } from '../../utils/useFinance';
-import { DATE_FORMAT, gainText, groupDigits, parseDate, shortDate, toNumber } from './shared';
+import { DATE_FORMAT, gainText, parseDate, shortDate, toNumber } from './shared';
 
 type Kind = InvestmentKind | 'PF';
 type FieldName = 'amount' | 'day' | 'put' | 'worth' | 'rate' | 'months' | 'date';
@@ -21,15 +21,15 @@ const KINDS: { kind: Kind; label: string }[] = [
 
 const FIELDS: Record<Kind, FieldSpec[]> = {
   FUND: [
-    { name: 'amount', label: 'SIP each month, ₹', hint: 'Leave empty if there is none', optional: true },
+    { name: 'amount', label: 'SIP each month', hint: 'Leave empty if there is none', optional: true },
     { name: 'day', label: 'Date it leaves, 1 to 28' },
-    { name: 'put', label: 'Put in so far, ₹', optional: true },
-    { name: 'worth', label: 'Worth now, ₹', optional: true },
+    { name: 'put', label: 'Put in so far', optional: true },
+    { name: 'worth', label: 'Worth now', optional: true },
   ],
-  SHARES: [{ name: 'put', label: 'You paid in all, ₹' }, { name: 'worth', label: 'Worth now, ₹', optional: true }],
-  FD: [{ name: 'put', label: 'Amount, ₹' }, { name: 'rate', label: 'Interest, % a year' }, { name: 'months', label: 'For how many months' }, { name: 'date', label: 'Opened on' }],
-  RD: [{ name: 'amount', label: 'Each month, ₹' }, { name: 'rate', label: 'Interest, % a year' }, { name: 'months', label: 'For how many months' }, { name: 'date', label: 'First deposit on' }],
-  PF: [{ name: 'amount', label: 'Goes in each month, ₹' }, { name: 'put', label: 'Balance now, if known, ₹', optional: true }],
+  SHARES: [{ name: 'put', label: 'You paid in all' }, { name: 'worth', label: 'Worth now', optional: true }],
+  FD: [{ name: 'put', label: 'Amount' }, { name: 'rate', label: 'Interest, % a year' }, { name: 'months', label: 'For how many months' }, { name: 'date', label: 'Opened on' }],
+  RD: [{ name: 'amount', label: 'Each month' }, { name: 'rate', label: 'Interest, % a year' }, { name: 'months', label: 'For how many months' }, { name: 'date', label: 'First deposit on' }],
+  PF: [{ name: 'amount', label: 'Goes in each month' }, { name: 'put', label: 'Balance now, if known', optional: true }],
 };
 
 const NOTES: Record<Kind, string> = {
@@ -49,7 +49,7 @@ const findProblem = (kind: Kind, name: string, values: Record<FieldName, string>
   const needsDay = kind === 'FUND' && toNumber(values.amount) > 0;
   for (const field of FIELDS[kind]) {
     if (field.optional || field.name === 'date' || (field.name === 'day' && !needsDay)) continue;
-    if (toNumber(values[field.name]) <= 0) return `Fill in "${field.label.replace(', ₹', '')}".`;
+    if (toNumber(values[field.name]) <= 0) return `Fill in "${field.label.replace('', '')}".`;
   }
   if (needsDay && toNumber(values.day) > 28) return 'Pick a date from 1 to 28, so it exists in every month.';
   if (kind === 'FUND' && !needsDay && toNumber(values.put) <= 0) return 'Add a monthly SIP or what you have put in so far.';
@@ -83,7 +83,7 @@ export const AddInvestmentScreen = () => {
   const navigation = useNavigation<any>();
   const params = (useRoute().params ?? {}) as { kind?: Kind; name?: string };
   const palette = usePalette();
-  const { formatMoney } = useFinance();
+  const { formatMoney, groupDigits, symbol } = useFinance();
   const { preferences, setPreferences } = useAppStore();
   const { mutate: addInvestment, isPending } = useAddInvestmentMutation();
 
@@ -164,7 +164,7 @@ export const AddInvestmentScreen = () => {
       {FIELDS[kind].filter((field) => field.name !== 'day' || toNumber(values.amount) > 0).map((field) => (
         <Field
           key={field.name}
-          label={field.label}
+          label={MONEY_FIELDS.includes(field.name) ? `${field.label}, ${symbol}` : field.label}
           hint={field.hint}
           value={values[field.name]}
           onChangeText={(text) => setValue(field.name, text)}

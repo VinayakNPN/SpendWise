@@ -1,18 +1,19 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { format, isBefore, startOfDay } from 'date-fns';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppStore } from '../../state/AppStore';
-import { useCheckInsQuery, useExpensesQuery, useInvestmentsQuery, useNothingSpentMutation, usePaymentQueueQuery, useRecurringPaymentsQuery } from '../../state/queries';
+import { useCheckInsQuery, useDebtsQuery, useExpensesQuery, useInvestmentsQuery, useNothingSpentMutation, usePaymentQueueQuery, useRecurringPaymentsQuery } from '../../state/queries';
 import { useToday } from '../../state/useToday';
 import { Button, IconButton, Note, RollingNumber, Row, Screen, T, TextButton, usePalette } from '../../ui';
 import { Garland } from '../../ui/Garland';
 import { haptics } from '../../ui/haptics';
 import { DURATION, move, useLargeText } from '../../ui/motion';
 import { SplitSummary } from '../../ui/SplitSummary';
+import { Tip } from '../../ui/Tip';
 import { lastSevenDays, streakInfo } from '../../utils/streak';
-import { biggestRise, comingUp } from '../../utils/today';
+import { biggestRise, comingUp, Upcoming } from '../../utils/today';
 import { useFinance } from '../../utils/useFinance';
 
 const UPCOMING_SHOWN = 3;
@@ -30,6 +31,10 @@ const UsedBar = ({ used }: { used: number }) => {
   );
 };
 
+/** Each kind of payment opens the screen that can change it. */
+export const openUpcoming = (navigation: { navigate: (name: string, params?: object) => void }, { kind, key }: Upcoming) =>
+  navigation.navigate({ BILL: 'Bill', LOAN: 'Loan', SIP: 'Holding' }[kind], { id: key });
+
 const times = (count: number) => (count === 0 ? 'none' : count === 1 ? 'once' : `${count} times`);
 
 /** The most useful thing to say right now, or nothing. */
@@ -43,8 +48,8 @@ const useNudge = ({ takeHome, isBill }: ReturnType<typeof useToday>) => {
   const receipts = queue.filter((item) => item.status === 'PENDING').length;
   if (receipts > 0) return { title: receipts === 1 ? '1 receipt to check' : `${receipts} receipts to check`, body: 'Look them over once and they count.', onPress: () => navigation.navigate('Receipts') };
   const unconfirmed = expenses.find((expense) => expense.status === 'PENDING');
-  if (unconfirmed) return { title: `Is ${unconfirmed.name} right?`, body: `${formatMoney(unconfirmed.amount)}, read from your screenshot.`, onPress: () => navigation.navigate('ReceiptReview', { id: unconfirmed.id }) };
-  if (takeHome === 0) return { title: 'Add your take-home pay', body: 'Then this number leaves out rent, bills and investments.', onPress: () => navigation.navigate('Settings', { section: 'money' }) };
+  if (unconfirmed) return { title: `Is ${unconfirmed.name} right?`, body: `${formatMoney(unconfirmed.amount)}, read from your screenshot.`, onPress: () => navigation.navigate('Receipt', { expenseId: unconfirmed.id }) };
+  if (takeHome === 0) return { title: 'Add your take-home pay', body: 'Then this number leaves out rent, bills and investments.', onPress: () => navigation.navigate('Pay') };
   const rise = biggestRise(expenses.filter((expense) => !isBill(expense)), budget.paycheckDate);
   if (!rise) return null;
   return {
@@ -61,6 +66,7 @@ export const TodayScreen = () => {
   const { formatMoney } = useFinance();
   const { data: payments = [] } = useRecurringPaymentsQuery();
   const { data: investments = [] } = useInvestmentsQuery();
+  const { data: debts = [] } = useDebtsQuery();
   const { data: checkIns = [] } = useCheckInsQuery();
   const { mutate: logNothingSpent } = useNothingSpentMutation();
 
@@ -68,7 +74,7 @@ export const TodayScreen = () => {
   const plan = useToday();
   const streak = streakInfo(checkIns, now);
   const nudge = useNudge(plan);
-  const upcoming = comingUp(payments, investments, now).slice(0, UPCOMING_SHOWN);
+  const upcoming = comingUp(payments, investments, debts, now).slice(0, UPCOMING_SHOWN);
 
   const isOver = plan.left < 0;
   const figure = Math.abs(plan.left);
@@ -102,9 +108,11 @@ export const TodayScreen = () => {
     : `${streak.length}-day streak.${streak.isTodayDone ? ' Today is logged.' : ''}`;
   const garland = (
     <View>
-      <Garland days={lastSevenDays(checkIns, now)} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`${streakText} Opens your streak`} onPress={() => navigation.navigate('Streak')}>
+        <Garland days={lastSevenDays(checkIns, now)} />
+      </Pressable>
       <View style={{ alignItems: 'center', paddingHorizontal: 16, marginTop: -12 }}>
-        <T weight={600} style={{ textAlign: 'center' }}>{streakText}</T>
+        <T weight={600} style={{ textAlign: 'center' }} onPress={() => navigation.navigate('Streak')}>{streakText}</T>
         {!streak.isTodayDone && <TextButton label="I spent nothing today" onPress={() => { haptics.saved(); logNothingSpent(); }} />}
       </View>
     </View>
@@ -114,6 +122,7 @@ export const TodayScreen = () => {
   return (
     <Screen header={header} headerTone="today" belowHeader={garland}>
       <View style={{ gap: 20 }}>
+        <Tip id="Today" />
         {plan.parts && (
           <View style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12 }}>
@@ -136,13 +145,13 @@ export const TodayScreen = () => {
               detail={isBefore(item.date, startOfDay(now)) ? `Was due ${format(item.date, 'EEE d MMM')}` : format(item.date, 'EEE d MMM')}
               amount={formatMoney(item.amount)}
               isLast={index === upcoming.length - 1}
-              onPress={() => (item.holdingId ? navigation.navigate('Holding', { id: item.holdingId }) : navigation.navigate('RecurringPayments'))}
+              onPress={() => openUpcoming(navigation, item)}
             />
           ))}
           {upcoming.length === 0 && (
             <View style={{ gap: 12, marginTop: 4 }}>
               <T color={palette.muted}>Rent, bills and SIPs due in the next 30 days show here.</T>
-              <Button kind="outline" label="Add a bill" onPress={() => navigation.navigate('RecurringPayments')} />
+              <Button kind="outline" label="Add a bill" onPress={() => navigation.navigate('Bill')} />
             </View>
           )}
         </View>

@@ -108,3 +108,28 @@ test('a backup from before check-ins gets them from its entries', () => {
   store.importDatabaseFromJSON(JSON.stringify(old));
   assert.deepEqual(store.getCheckIns(), ['2027-01-14']);
 });
+
+test('paying a loan logs the spend, lowers what is owed and moves the date', () => {
+  store.addDebt({ name: 'Bike loan', principal: 60000, outstanding: 5000, interest_rate: 10, min_payment: 3000, frequency: 'MONTHLY', due_day: 5, next_payment_date: new Date(2027, 0, 5, 9).toISOString() });
+  const { id } = store.getDebts()[0];
+  store.addDebtPayment(id, 3000);
+  const [loan] = store.getDebts();
+  assert.equal(loan.outstanding, 2000);
+  assert.equal(new Date(loan.next_payment_date).toDateString(), 'Fri Feb 05 2027');
+  assert.equal(store.getAllExpenses()[0].amount, 3000);
+});
+
+test('marking a bill paid gives back the spend, so it can be undone', () => {
+  const id = store.addRecurringPayment({ name: 'Rent', amount: 9000, category: 'Rent', frequency: 'MONTHLY', next_due: new Date(2027, 0, 1, 9).toISOString(), status: 'UPCOMING' });
+  assert.equal(store.markRecurringPaymentPaid(id), store.getAllExpenses()[0].id);
+  assert.throws(() => store.markRecurringPaymentPaid('gone'));
+});
+
+test('renaming a category takes its spends and bills along', () => {
+  store.addExpense(lunch);
+  store.addRecurringPayment({ name: 'Tiffin', amount: 900, category: 'Food', frequency: 'MONTHLY', next_due: lunch.date, status: 'UPCOMING' });
+  const food = store.getCategories().find((category) => category.name === 'Food')!;
+  store.updateCategory(food.id, { name: 'Eating' });
+  assert.equal(store.getAllExpenses()[0].category, 'Eating');
+  assert.equal(store.getRecurringPayments()[0].category, 'Eating');
+});

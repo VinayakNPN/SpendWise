@@ -11,18 +11,18 @@ export const ReminderSync = () => {
   const { data: expenses = [] } = useExpensesQuery();
   const { data: payments = [] } = useRecurringPaymentsQuery();
   const { data: investments = [] } = useInvestmentsQuery();
-  const { dailyReminder, isPrivacyEnabled } = preferences;
+  const { dailyReminder, isPrivacyEnabled, currency } = preferences;
 
   useEffect(() => {
     const sync = () => {
-      const reminders = planReminders({ now: new Date(), expenses, payments, investments, eveningReminder: dailyReminder, hideAmounts: isPrivacyEnabled });
+      const reminders = planReminders({ now: new Date(), expenses, payments, investments, eveningReminder: dailyReminder, hideAmounts: isPrivacyEnabled, currency });
       // Ask for permission only once the app has been used, when a reminder makes sense
       syncReminders(reminders, expenses.length + payments.length + investments.length > 0);
     };
     sync();
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') sync(); });
     return () => subscription.remove();
-  }, [expenses, payments, investments, dailyReminder, isPrivacyEnabled]);
+  }, [expenses, payments, investments, dailyReminder, isPrivacyEnabled, currency]);
 
   return null;
 };

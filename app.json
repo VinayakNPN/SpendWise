@@ -17,7 +17,6 @@
     },
     "plugins": [
       "expo-sqlite",
-      "expo-image-picker",
       [
         "expo-share-intent",
         {

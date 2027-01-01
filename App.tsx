@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useCallback, useState } from "react";
+import React, { useEffect, useMemo, useRef, useCallback, useState } from "react";
 import { Button, Text, View } from "react-native";
-import { NavigationContainer, NavigationContainerRef } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, NavigationContainer, NavigationContainerRef } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -13,34 +13,47 @@ import { AnekLatin_700Bold } from "@expo-google-fonts/anek-latin/700Bold";
 import { AnekLatin_800ExtraBold } from "@expo-google-fonts/anek-latin/800ExtraBold";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { RecurringPaymentsScreen } from "./src/screens/RecurringPaymentsScreen";
-import { DebtScreen } from "./src/screens/DebtScreen";
+import { AppLock } from "./src/components/AppLock";
+import { ReminderSync } from "./src/components/ReminderSync";
 import { ActivityScreen } from "./src/screens/daily/ActivityScreen";
 import { AddScreen } from "./src/screens/daily/AddScreen";
 import { MathsScreen } from "./src/screens/daily/MathsScreen";
-import { PlanScreen } from "./src/screens/daily/PlanScreen";
+import { StreakScreen } from "./src/screens/daily/StreakScreen";
 import { TodayScreen } from "./src/screens/daily/TodayScreen";
-import { PFScreen } from "./src/screens/PFScreen";
-import { InsightsScreen } from "./src/screens/InsightsScreen";
+import { InsightsScreen } from "./src/screens/insights/InsightsScreen";
+import { RecapScreen } from "./src/screens/insights/RecapScreen";
 import { AddInvestmentScreen } from "./src/screens/invest/AddInvestmentScreen";
 import { HoldingScreen } from "./src/screens/invest/HoldingScreen";
 import { InvestScreen } from "./src/screens/invest/InvestScreen";
 import { UpdateValuesScreen } from "./src/screens/invest/UpdateValuesScreen";
-import { GoalPlannerScreen } from "./src/screens/GoalPlannerScreen";
-import { SettingsScreen } from "./src/screens/SettingsScreen";
-import { NetWorthBreakdownScreen } from "./src/screens/NetWorthBreakdownScreen";
-import { AccountsScreen } from "./src/screens/AccountsScreen";
-import { ReconcileScreen } from "./src/screens/ReconcileScreen";
-import { ReportsScreen } from "./src/screens/ReportsScreen";
-import { ReceiptReviewScreen } from "./src/screens/ReceiptReviewScreen";
-import { PaymentQueueScreen } from "./src/screens/PaymentQueueScreen";
-import { ReceiptQueueReviewScreen } from "./src/screens/ReceiptQueueReviewScreen";
-import { AppStoreProvider } from "./src/state/AppStore";
-import { ThemeProvider, useTheme } from "./src/state/ThemeContext";
-import { initDatabase } from "./src/services/database";
+import { BillScreen } from "./src/screens/plan/BillScreen";
+import { BillsScreen } from "./src/screens/plan/BillsScreen";
+import { CategoriesScreen } from "./src/screens/plan/CategoriesScreen";
+import { CategoryScreen } from "./src/screens/plan/CategoryScreen";
+import { GoalMoneyScreen } from "./src/screens/plan/GoalMoneyScreen";
+import { GoalScreen } from "./src/screens/plan/GoalScreen";
+import { LoanScreen } from "./src/screens/plan/LoanScreen";
+import { LoansScreen } from "./src/screens/plan/LoansScreen";
+import { PlanScreen } from "./src/screens/plan/PlanScreen";
+import { SplitScreen } from "./src/screens/plan/SplitScreen";
+import { ReceiptScreen } from "./src/screens/receipts/ReceiptScreen";
+import { ReceiptsScreen } from "./src/screens/receipts/ReceiptsScreen";
+import { AccountEditScreen } from "./src/screens/settings/AccountEditScreen";
+import { AccountScreen } from "./src/screens/settings/AccountScreen";
+import { AccountsScreen } from "./src/screens/settings/AccountsScreen";
+import { IncomeScreen } from "./src/screens/settings/IncomeScreen";
+import { NetWorthScreen } from "./src/screens/settings/NetWorthScreen";
+import { PayScreen } from "./src/screens/settings/PayScreen";
+import { ProfileScreen } from "./src/screens/settings/ProfileScreen";
+import { ReconcileScreen } from "./src/screens/settings/ReconcileScreen";
+import { SettingsScreen } from "./src/screens/settings/SettingsScreen";
+import { SetupScreen } from "./src/screens/setup/SetupScreen";
+import { getAllExpenses, initDatabase } from "./src/services/database";
 import { handleSharedIntent } from "./src/services/shareIntentHandler";
-import { BiometricWrapper } from "./src/components/BiometricWrapper";
-import { ReminderSync } from "./src/components/ReminderSync";
+import { AppStoreProvider, useAppStore } from "./src/state/AppStore";
+import { loadEverything } from "./src/state/queries";
+import { ThemeProvider, useTheme } from "./src/state/ThemeContext";
+import { usePalette } from "./src/ui/palette";
 import { SnackbarProvider } from "./src/ui/Snackbar";
 import { TabBar } from "./src/ui/TabBar";
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
@@ -50,7 +63,8 @@ import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-const queryClient = new QueryClient();
+// Everything is on the phone, so lists stay in memory instead of being dropped when no screen shows them
+const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
 
 const Tabs = () => (
   <Tab.Navigator tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
@@ -62,28 +76,39 @@ const Tabs = () => (
 );
 
 /** Everything that is not a tab opens over the tabs, so Back always returns to where it was opened from. */
-const RootStack = () => (
-  <Stack.Navigator screenOptions={{ headerShown: false }}>
+const RootStack = ({ needsSetup }: { needsSetup: boolean }) => (
+  <Stack.Navigator initialRouteName={needsSetup ? "Setup" : "Tabs"} screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="Setup" component={SetupScreen} />
     <Stack.Screen name="Tabs" component={Tabs} />
     {/* The sheet draws its own rise, so the screen below stays visible behind it */}
     <Stack.Screen name="Add" component={AddScreen} options={{ presentation: "transparentModal", animation: "none" }} />
     <Stack.Screen name="Maths" component={MathsScreen} />
     <Stack.Screen name="Activity" component={ActivityScreen} />
-    <Stack.Screen name="Receipts" component={PaymentQueueScreen} />
-    <Stack.Screen name="ReceiptQueueReview" component={ReceiptQueueReviewScreen} />
-    <Stack.Screen name="ReceiptReview" component={ReceiptReviewScreen} />
-    <Stack.Screen name="RecurringPayments" component={RecurringPaymentsScreen} />
-    <Stack.Screen name="Reports" component={ReportsScreen} />
-    <Stack.Screen name="Goals" component={GoalPlannerScreen} />
+    <Stack.Screen name="Streak" component={StreakScreen} />
+    <Stack.Screen name="Recap" component={RecapScreen} />
+    <Stack.Screen name="Receipts" component={ReceiptsScreen} />
+    <Stack.Screen name="Receipt" component={ReceiptScreen} />
+    <Stack.Screen name="Split" component={SplitScreen} />
+    <Stack.Screen name="Bills" component={BillsScreen} />
+    <Stack.Screen name="Bill" component={BillScreen} />
+    <Stack.Screen name="Loans" component={LoansScreen} />
+    <Stack.Screen name="Loan" component={LoanScreen} />
+    <Stack.Screen name="Goal" component={GoalScreen} />
+    <Stack.Screen name="GoalMoney" component={GoalMoneyScreen} />
+    <Stack.Screen name="Categories" component={CategoriesScreen} />
+    <Stack.Screen name="Category" component={CategoryScreen} />
     <Stack.Screen name="AddInvestment" component={AddInvestmentScreen} />
     <Stack.Screen name="Holding" component={HoldingScreen} />
     <Stack.Screen name="UpdateValues" component={UpdateValuesScreen} />
-    <Stack.Screen name="NetWorthBreakdown" component={NetWorthBreakdownScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
+    <Stack.Screen name="Profile" component={ProfileScreen} />
+    <Stack.Screen name="Pay" component={PayScreen} />
+    <Stack.Screen name="Income" component={IncomeScreen} />
     <Stack.Screen name="Accounts" component={AccountsScreen} />
+    <Stack.Screen name="Account" component={AccountScreen} />
+    <Stack.Screen name="AccountEdit" component={AccountEditScreen} />
     <Stack.Screen name="Reconcile" component={ReconcileScreen} />
-    <Stack.Screen name="Debt" component={DebtScreen} />
-    <Stack.Screen name="PF" component={PFScreen} />
+    <Stack.Screen name="NetWorth" component={NetWorthScreen} />
   </Stack.Navigator>
 );
 
@@ -109,6 +134,7 @@ function useShareIntentHandler(navigationRef: React.RefObject<NavigationContaine
 
       const result = await handleSharedIntent(imageUri);
       if (!result) return;
+      loadEverything(queryClient);
 
       const performNavigation = (queueItemId: string) => {
         let attempts = 0;
@@ -116,7 +142,7 @@ function useShareIntentHandler(navigationRef: React.RefObject<NavigationContaine
           const nav = navigationRef.current;
           if (nav && nav.isReady()) {
             nav.navigate('Receipts');
-            nav.navigate('ReceiptQueueReview', { queueItemId });
+            nav.navigate('Receipt', { id: queueItemId });
           } else if (attempts < 10) {
             attempts++;
             setTimeout(tryNav, 250);
@@ -145,7 +171,15 @@ function useShareIntentHandler(navigationRef: React.RefObject<NavigationContaine
 // ─── AppContent ───────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { navTheme, isDark } = useTheme();
+  const { isDark } = useTheme();
+  const palette = usePalette();
+  const { budget, preferences } = useAppStore();
+  // Decided once: finishing setup moves on by itself, and people who already use the app never see it
+  const [needsSetup] = useState(() => !preferences.isSetUp && !budget.monthlyIncome && getAllExpenses().length === 0);
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return { ...base, colors: { ...base.colors, background: palette.page, card: palette.page, text: palette.text, border: palette.line, primary: palette.leaf } };
+  }, [isDark, palette]);
   const navigationRef = useRef<NavigationContainerRef<any> | null>(null);
 
   useShareIntentHandler(navigationRef);
@@ -154,7 +188,7 @@ function AppContent() {
     <SnackbarProvider>
       <StatusBar style={isDark ? "light" : "dark"} />
       <NavigationContainer theme={navTheme} ref={navigationRef}>
-        <RootStack />
+        <RootStack needsSetup={needsSetup} />
         <ReminderSync />
       </NavigationContainer>
     </SnackbarProvider>
@@ -167,6 +201,7 @@ function AppContent() {
 const prepareDatabase = (): boolean => {
   try {
     initDatabase();
+    loadEverything(queryClient);
     return true;
   } catch (error) {
     console.error("Database setup failed:", error);
@@ -200,11 +235,11 @@ export default function App() {
         <SafeAreaProvider>
           <AppStoreProvider>
             <ThemeProvider>
-              <BiometricWrapper>
+              <AppLock>
                 <ShareIntentProvider options={{ debug: false, resetOnBackground: true }}>
                   <AppContent />
                 </ShareIntentProvider>
-              </BiometricWrapper>
+              </AppLock>
             </ThemeProvider>
           </AppStoreProvider>
         </SafeAreaProvider>

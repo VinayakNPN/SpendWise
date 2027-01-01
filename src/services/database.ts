@@ -912,7 +912,16 @@ export const updateCategory = (id: string, data: Partial<Category>) => {
   sets.push(`updated_at = ?`);
   params.push(new Date().toISOString(), id);
 
-  db.runSync(`UPDATE categories SET ${sets.join(', ')} WHERE id = ?`, ...params);
+  db.withTransactionSync(() => {
+    // Entries and bills hold the category's name, so a new name has to reach them too
+    const before = db.getFirstSync<{ name: string }>(`SELECT name FROM categories WHERE id = ?`, id)?.name;
+    if (data.name && before && data.name !== before) {
+      for (const table of ['expenses', 'recurring_payments', 'merchant_mappings']) {
+        db.runSync(`UPDATE ${table} SET category = ? WHERE category = ?`, data.name, before);
+      }
+    }
+    db.runSync(`UPDATE categories SET ${sets.join(', ')} WHERE id = ?`, ...params);
+  });
 };
 
 export const deleteCategory = (id: string) => {
@@ -1086,16 +1095,15 @@ export const deleteRecurringPayment = (id: string) => {
   db.runSync(`UPDATE recurring_payments SET is_deleted = 1, updated_at = ? WHERE id = ?`, new Date().toISOString(), id);
 };
 
-// Mark a recurring payment as paid → creates an expense and advances the due date
+/** Logs the payment and moves the bill to its next date. Returns the new entry's id, so it can be undone. */
 export const markRecurringPaymentPaid = (paymentId: string, amount?: number) => {
   const payment = db.getFirstSync<any>(`SELECT * FROM recurring_payments WHERE id = ?`, paymentId);
-  if (!payment) return;
+  if (!payment) throw new Error('This bill no longer exists.');
 
   const paidAmount = amount || payment.amount;
   const now = new Date().toISOString();
 
-  // Create the actual expense transaction
-  addExpense({
+  const expenseId = addExpense({
     name: payment.name,
     amount: paidAmount,
     category: payment.category || 'Bills',
@@ -1110,6 +1118,7 @@ export const markRecurringPaymentPaid = (paymentId: string, amount?: number) => 
 
   db.runSync(`UPDATE recurring_payments SET status = 'UPCOMING', next_due = ?, updated_at = ? WHERE id = ?`,
     nextDue.toISOString(), now, paymentId);
+  return expenseId;
 };
 
 export const skipRecurringPayment = (paymentId: string) => {
@@ -1135,7 +1144,7 @@ export const getDebts = (): Debt[] => {
     min_payment: r.min_payment,
     frequency: r.frequency,
     due_day: r.due_day,
-    next_payment_date: r.next_payment_date,
+    next_payment_date: r.next_payment_date ?? nextDueDate(new Date(), 'MONTHLY', r.due_day ?? undefined).toISOString(),
     notes: r.notes,
     created_at: r.created_at,
   }));
@@ -1172,16 +1181,18 @@ export const deleteDebt = (id: string) => {
   db.runSync(`UPDATE debt SET is_deleted = 1, updated_at = ? WHERE id = ?`, new Date().toISOString(), id);
 };
 
-export const addDebtPayment = (debtId: string, amount: number, notes?: string) => {
+/** Logs a loan payment as money spent, lowers what is left and moves the next date. */
+export const addDebtPayment = (debtId: string, amount: number, accountId?: string) => {
+  const debt = db.getFirstSync<any>(`SELECT * FROM debt WHERE id = ?`, debtId);
+  if (!debt) throw new Error('This loan no longer exists.');
   const id = uuidv4();
   const now = new Date().toISOString();
-  db.runSync(`INSERT INTO debt_payments (id, debt_id, amount, date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-    id, debtId, amount, now, notes || null, now);
-  // Reduce outstanding
-  const debt = db.getFirstSync<any>(`SELECT outstanding FROM debt WHERE id = ?`, debtId);
-  if (debt) {
-    db.runSync(`UPDATE debt SET outstanding = ?, updated_at = ? WHERE id = ?`, Math.max(0, (debt.outstanding || 0) - amount), now, debtId);
-  }
+  db.withTransactionSync(() => {
+    addExpense({ name: debt.name, amount, category: 'Bills', date: now, account_id: accountId, type: 'EXPENSE', source: 'RECURRING' });
+    db.runSync(`INSERT INTO debt_payments (id, debt_id, amount, date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)`, id, debtId, amount, now, null, now);
+    const nextDue = nextDueDate(new Date(debt.next_payment_date ?? now), debt.frequency, debt.due_day ?? undefined);
+    db.runSync(`UPDATE debt SET outstanding = ?, next_payment_date = ?, updated_at = ? WHERE id = ?`, Math.max(0, debt.outstanding - amount), nextDue.toISOString(), now, debtId);
+  });
   return id;
 };
 

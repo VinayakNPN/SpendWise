@@ -1,7 +1,8 @@
 import { format, subDays } from 'date-fns';
-import type { Expense, Investment, RecurringPayment } from '../state/types';
+import type { CurrencyCode, Expense, Investment, RecurringPayment } from '../state/types';
 import { localDayKey } from './dates';
 import { valueInvestment } from './investments';
+import { formatMoney } from './money';
 
 export type Reminder = { id: string; title: string; body: string; date: Date };
 
@@ -14,8 +15,6 @@ const EVENING_OFFSETS = [0, 1, 2, 9, 16];
 const at = (day: Date, hour: number, offsetDays = 0) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + offsetDays, hour);
 
-const money = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
-
 type Input = {
   now: Date;
   expenses: Expense[];
@@ -24,12 +23,13 @@ type Input = {
   eveningReminder: boolean;
   /** Keep amounts off the lock screen. */
   hideAmounts: boolean;
+  currency?: CurrencyCode;
 };
 
 /** Works out every reminder from now on. Re-run after each change; the old queue is replaced. */
-export const planReminders = ({ now, expenses, payments, investments, eveningReminder, hideAmounts }: Input): Reminder[] => {
+export const planReminders = ({ now, expenses, payments, investments, eveningReminder, hideAmounts, currency }: Input): Reminder[] => {
   const reminders: Reminder[] = [];
-  const amount = (value: number) => (hideAmounts ? '' : `, ${money(value)}`);
+  const amount = (value: number) => (hideAmounts ? '' : `, ${formatMoney(value, false, currency)}`);
 
   if (eveningReminder) {
     const loggedToday = expenses.some((expense) => localDayKey(expense.date) === localDayKey(now));
