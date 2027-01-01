@@ -89,3 +89,22 @@ test('a bad backup changes nothing', () => {
     assert.equal(count('categories'), 11);
   }
 });
+
+test('logging checks in for the day, and undo takes that back only if nothing else was logged', () => {
+  const first = store.addExpense(lunch);
+  const second = store.addExpense(lunch);
+  assert.equal(store.getCheckIns().length, 1);
+  store.undoAddExpense(second);
+  assert.equal(store.getCheckIns().length, 1);
+  store.undoAddExpense(first);
+  assert.equal(store.getCheckIns().length, 0);
+});
+
+test('a backup from before check-ins gets them from its entries', () => {
+  store.addExpense(lunch);
+  const old = JSON.parse(store.exportDatabaseToJSON());
+  old.schema_version = 5;
+  delete old.checkIns;
+  store.importDatabaseFromJSON(JSON.stringify(old));
+  assert.deepEqual(store.getCheckIns(), ['2027-01-14']);
+});

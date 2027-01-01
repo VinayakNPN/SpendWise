@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
-import { localMonthKey, nextDueDate } from '../utils/dates';
+import { localDayKey, localMonthKey, nextDueDate } from '../utils/dates';
 const uuidv4 = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
 const DB_NAME = 'app.db';
@@ -452,6 +452,19 @@ const runMigrations = () => {
       db.execSync(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sip_change ON sip_changes(investment_id, type, month);`);
       db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 8, new Date().toISOString());
     }
+
+    // Migration 9: one row per day the user checked in, which is what the streak counts
+    if (!appliedVersions.includes(9)) {
+      db.execSync(`CREATE TABLE IF NOT EXISTS check_ins (day TEXT PRIMARY KEY, kind TEXT NOT NULL);`);
+      fillCheckInsFromExpenses();
+      db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 9, new Date().toISOString());
+    }
+};
+
+/** For data from before check-ins were recorded: a day with an entry counts as checked in. */
+const fillCheckInsFromExpenses = () => {
+  db.getAllSync<{ date: string }>(`SELECT date FROM expenses WHERE is_deleted = 0`)
+    .forEach(({ date }) => db.runSync(`INSERT OR IGNORE INTO check_ins (day, kind) VALUES (?, 'LOG')`, localDayKey(date)));
 };
 
 import { Expense, Goal, Investment, Category, Income, Account, RecurringPayment, Debt, MerchantMapping, PFContribution, PaymentQueueItem } from '../state/types';
@@ -471,9 +484,10 @@ const BACKUP_TABLES: Record<string, string> = {
   goalContributions: 'goal_contributions',
   debtPayments: 'debt_payments',
   sipChanges: 'sip_changes',
+  checkIns: 'check_ins',
 };
 
-const BACKUP_VERSION = 5;
+const BACKUP_VERSION = 6;
 const OLDEST_BACKUP_VERSION = 4;
 
 type Row = Record<string, string | number | null>;
@@ -500,7 +514,8 @@ const parseBackup = (json: string) => {
   if (!data || typeof data.schema_version !== 'number') throw new Error('This file is not a SpendWise backup.');
   if (data.schema_version > BACKUP_VERSION) throw new Error('This backup is from a newer version of the app. Update the app first.');
   if (data.schema_version < OLDEST_BACKUP_VERSION) throw new Error('This backup is too old to restore.');
-  if (data.schema_version === 4) data.sipChanges ??= []; // added in version 5
+  if (data.schema_version < 5) data.sipChanges ??= [];
+  if (data.schema_version < 6) data.checkIns ??= [];
   for (const section of Object.keys(BACKUP_TABLES)) {
     if (!Array.isArray(data[section])) throw new Error(`The backup is incomplete: "${section}" is missing.`);
   }
@@ -527,6 +542,7 @@ export const importDatabaseFromJSON = (json: string): any => {
         );
       }
     }
+    if (data.schema_version < 6) fillCheckInsFromExpenses();
   });
   return data.settings;
 };
@@ -572,7 +588,28 @@ export const addExpense = (data: Omit<Expense, 'id'>) => {
     learnMerchantMapping(data.merchant_name, data.category, data.account_id);
   }
 
+  checkIn('LOG');
   return id;
+};
+
+// --- CHECK-INS ---
+
+/** Days checked in, oldest first, e.g. "2027-01-14". */
+export const getCheckIns = (): string[] =>
+  db.getAllSync<{ day: string }>(`SELECT day FROM check_ins ORDER BY day`).map(({ day }) => day);
+
+export const checkIn = (kind: 'LOG' | 'NOTHING_SPENT') => {
+  db.runSync(`INSERT OR IGNORE INTO check_ins (day, kind) VALUES (?, ?)`, localDayKey(), kind);
+};
+
+/** Takes back an entry just saved. If it was the only thing logged today, today's check-in goes too. */
+export const undoAddExpense = (id: string) => {
+  db.withTransactionSync(() => {
+    deleteExpense(id);
+    const today = localDayKey();
+    const othersToday = db.getAllSync<{ created_at: string }>(`SELECT created_at FROM expenses WHERE is_deleted = 0`).some((row) => localDayKey(row.created_at) === today);
+    if (!othersToday) db.runSync(`DELETE FROM check_ins WHERE day = ? AND kind = 'LOG'`, today);
+  });
 };
 
 export const getAllExpenses = (): Expense[] => {

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import {
-  getAllExpenses, addExpense as dbAddExpense, deleteExpense as dbDeleteExpense, updateExpense as dbUpdateExpense, undeleteExpense as dbUndeleteExpense,
+  getAllExpenses, addExpense as dbAddExpense, deleteExpense as dbDeleteExpense, updateExpense as dbUpdateExpense, undeleteExpense as dbUndeleteExpense, undoAddExpense, getCheckIns, checkIn,
   getInvestments, addInvestment as dbAddInvestment, deleteInvestment as dbDeleteInvestment, updateInvestment as dbUpdateInvestment, saveInvestmentValues, changeSip, setSipSkipped,
   getGoals, addGoal as dbAddGoal, deleteGoal as dbDeleteGoal, updateGoal as dbUpdateGoal, addGoalContribution as dbAddGoalContribution, getGoalContributions as dbGetGoalContributions,
   getCategories, addCategory as dbAddCategory, deleteCategory as dbDeleteCategory, updateCategory as dbUpdateCategory,
@@ -33,6 +33,7 @@ export const useAddExpenseMutation = () => {
     mutationFn: async (expense: Omit<Expense, 'id'>) => dbAddExpense(expense),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
     onError: (error: any) => Alert.alert('Database Error', `Failed to add expense: ${error.message}`),
@@ -45,6 +46,7 @@ export const useUpdateExpenseMutation = () => {
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<Expense> }) => dbUpdateExpense(id, patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
     onError: (error: any) => Alert.alert('Database Error', `Failed to update expense: ${error.message}`),
@@ -57,6 +59,7 @@ export const useDeleteExpenseMutation = () => {
     mutationFn: async (id: string) => dbDeleteExpense(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
     onError: (error: any) => Alert.alert('Database Error', `Failed to delete expense: ${error.message}`),
@@ -69,8 +72,31 @@ export const useUndeleteExpenseMutation = () => {
     mutationFn: async (id: string) => dbUndeleteExpense(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
+  });
+};
+
+export const useUndoAddExpenseMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => undoAddExpense(id),
+    onSuccess: () => ['expenses', 'accounts', 'checkIns'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    onError: (error: any) => Alert.alert('Not undone', error.message),
+  });
+};
+
+// --- CHECK-INS ---
+export const useCheckInsQuery = () => useQuery({ queryKey: ['checkIns'], queryFn: () => getCheckIns(), initialData: [] });
+
+/** "Nothing spent today" keeps the streak as honestly as logging a spend does. */
+export const useNothingSpentMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => checkIn('NOTHING_SPENT'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['checkIns'] }),
+    onError: (error: any) => Alert.alert('Not saved', error.message),
   });
 };
 
@@ -322,6 +348,7 @@ export const useMarkRecurringPaidMutation = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['recurringPayments'] });
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
   });
@@ -464,6 +491,7 @@ export const useApprovePaymentQueueItemMutation = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['paymentQueue'] });
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['checkIns'] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
     onError: (error: any) => Alert.alert('Error', `Failed to approve payment: ${error.message}`),
