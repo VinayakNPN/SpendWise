@@ -4,11 +4,11 @@ import { Feather } from '@expo/vector-icons';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '../components/PressableScale';
 import { useTheme } from '../state/ThemeContext';
-import { DURATION, EASE, move, useLargeText } from './motion';
+import { DURATION, fade, move, useLargeText } from './motion';
 import { usePalette } from './palette';
 
 export { usePalette } from './palette';
@@ -40,10 +40,11 @@ export const T = ({ size = 16, weight = 500, color, style, ...rest }: TProps) =>
 
 /** Fades up into place once. With reduced motion it only fades. */
 export const Rise = ({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) => {
-  const entering = useReducedMotion()
-    ? FadeIn.duration(DURATION.change)
-    : FadeInDown.duration(DURATION.enter).delay(delay).easing(EASE).withInitialValues({ transform: [{ translateY: 8 }] });
-  return <Animated.View style={style} entering={entering}>{children}</Animated.View>;
+  const isReduced = useReducedMotion();
+  const shown = useSharedValue(0);
+  useEffect(() => { shown.value = withDelay(delay, withTiming(1, fade(DURATION.enter)), ReduceMotion.Never); }, [delay, shown]);
+  const riseStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: isReduced ? 0 : (1 - shown.value) * 8 }] }));
+  return <Animated.View style={[style, riseStyle]}>{children}</Animated.View>;
 };
 
 /** A bar split by amount, which grows from the left when it appears. */

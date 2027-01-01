@@ -121,7 +121,7 @@ export const ActivityScreen = () => {
           {query !== '' && <IconButton icon="x" label="Clear search" onPress={() => setQuery('')} />}
         </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginVertical: 12 }} contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0, marginVertical: 12 }} contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}>
         {FILTERS.map((option) => <Chip key={option.filter} label={option.label} selected={filter === option.filter} onPress={() => setFilter(option.filter)} />)}
       </ScrollView>
       <SectionList

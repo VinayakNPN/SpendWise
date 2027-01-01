@@ -48,7 +48,7 @@ const ChipLine = ({ options, selected, onPick }: { options: { id: string; label:
     if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - 24), animated: true });
   }, [selected]);
   return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }}>
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }}>
       {options.map(({ id, label, icon }) => (
         <View key={id} onLayout={(event) => { places.current[id] = event.nativeEvent.layout.x; }}>
           <Chip label={label} icon={icon} selected={selected === id} onPress={() => onPick(id)} />

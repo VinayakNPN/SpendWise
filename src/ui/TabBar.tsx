@@ -38,7 +38,7 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
           accessibilityRole="button"
           accessibilityLabel="Add a spend"
           onPress={() => navigation.getParent()?.navigate('Add')}
-          style={{ width: PLUS_SIZE, height: PLUS_SIZE, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1E1B16', borderWidth: 4, borderColor: palette.page }}
+          style={{ width: PLUS_SIZE, height: PLUS_SIZE, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.plus, borderWidth: 4, borderColor: palette.page }}
         >
           <Feather name="plus" size={30} color="#FFB300" />
         </PressableScale>

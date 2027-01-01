@@ -41,7 +41,7 @@ export const MathsScreen = () => {
         <SumLine label="Spent today" amount={less(plan.spentToday)} />
         <SumLine label={plan.left < 0 ? 'Over today by' : 'Still yours today'} amount={formatMoney(Math.abs(plan.left))} strong />
       </View>
-      <Button label={plan.parts ? 'Change the split' : 'Add your take-home pay'} onPress={() => (plan.parts ? navigation.navigate('Tabs', { screen: 'Plan' }) : navigation.navigate('Settings', { section: 'money' }))} />
+      <Button kind="onMarigold" label={plan.parts ? 'Change the split' : 'Add your take-home pay'} onPress={() => (plan.parts ? navigation.navigate('Tabs', { screen: 'Plan' }) : navigation.navigate('Settings', { section: 'money' }))} />
     </>
   );
 

@@ -30,8 +30,10 @@ const UsedBar = ({ used }: { used: number }) => {
   );
 };
 
+const times = (count: number) => (count === 0 ? 'none' : count === 1 ? 'once' : `${count} times`);
+
 /** The most useful thing to say right now, or nothing. */
-const useNudge = (hasTakeHome: boolean) => {
+const useNudge = ({ takeHome, isBill }: ReturnType<typeof useToday>) => {
   const navigation = useNavigation<any>();
   const { formatMoney } = useFinance();
   const { budget } = useAppStore();
@@ -42,12 +44,12 @@ const useNudge = (hasTakeHome: boolean) => {
   if (receipts > 0) return { title: receipts === 1 ? '1 receipt to check' : `${receipts} receipts to check`, body: 'Look them over once and they count.', onPress: () => navigation.navigate('Receipts') };
   const unconfirmed = expenses.find((expense) => expense.status === 'PENDING');
   if (unconfirmed) return { title: `Is ${unconfirmed.name} right?`, body: `${formatMoney(unconfirmed.amount)}, read from your screenshot.`, onPress: () => navigation.navigate('ReceiptReview', { id: unconfirmed.id }) };
-  if (!hasTakeHome) return { title: 'Add your take-home pay', body: 'Then this number leaves out rent, bills and investments.', onPress: () => navigation.navigate('Settings', { section: 'money' }) };
-  const rise = biggestRise(expenses, budget.paycheckDate);
+  if (takeHome === 0) return { title: 'Add your take-home pay', body: 'Then this number leaves out rent, bills and investments.', onPress: () => navigation.navigate('Settings', { section: 'money' }) };
+  const rise = biggestRise(expenses.filter((expense) => !isBill(expense)), budget.paycheckDate);
   if (!rise) return null;
   return {
     title: `${rise.category} is up ${formatMoney(rise.more)} on last month`,
-    body: rise.count > rise.countBefore ? `${rise.count} times so far, up from ${rise.countBefore} by this day.` : 'Fewer times than last month, but they cost more.',
+    body: rise.count > rise.countBefore ? `${times(rise.count)} so far, against ${times(rise.countBefore)} by this day.` : 'You spent more each time, not more often.',
     onPress: () => navigation.navigate('Tabs', { screen: 'Insights' }),
   };
 };
@@ -65,7 +67,7 @@ export const TodayScreen = () => {
   const now = new Date();
   const plan = useToday();
   const streak = streakInfo(checkIns, now);
-  const nudge = useNudge(plan.takeHome > 0);
+  const nudge = useNudge(plan);
   const upcoming = comingUp(payments, investments, now).slice(0, UPCOMING_SHOWN);
 
   const isOver = plan.left < 0;
@@ -97,11 +99,11 @@ export const TodayScreen = () => {
 
   const streakText = streak.length === 0
     ? 'Log one thing and the first flower opens.'
-    : `${streak.length} ${streak.length === 1 ? 'day' : 'days'} in a row.${streak.isTodayDone ? ' Today is logged.' : ''}`;
+    : `${streak.length}-day streak.${streak.isTodayDone ? ' Today is logged.' : ''}`;
   const garland = (
     <View>
       <Garland days={lastSevenDays(checkIns, now)} />
-      <View style={{ alignItems: 'center', paddingHorizontal: 16 }}>
+      <View style={{ alignItems: 'center', paddingHorizontal: 16, marginTop: -12 }}>
         <T weight={600} style={{ textAlign: 'center' }}>{streakText}</T>
         {!streak.isTodayDone && <TextButton label="I spent nothing today" onPress={() => { haptics.saved(); logNothingSpent(); }} />}
       </View>
