@@ -10,10 +10,13 @@ import { usePalette } from './palette';
 const CLOSE_DISTANCE = 120;
 const CLOSE_SPEED = 900;
 
+/** `close` asks first if `confirmClose` is set. `finish` is for when the work is saved. */
+type SheetActions = { close: () => void; finish: () => void };
+
 type Props = {
   /** Drawn at the top. The sheet can be dragged down by it. */
-  header: (close: () => void) => React.ReactNode;
-  children: (close: () => void) => React.ReactNode;
+  header: (actions: SheetActions) => React.ReactNode;
+  children: (actions: SheetActions) => React.ReactNode;
   /** Asked before closing. Call `proceed` to let it close. */
   confirmClose?: (proceed: () => void) => void;
 };
@@ -72,8 +75,8 @@ export const Sheet = ({ header, children, confirmClose }: Props) => {
         style={[{ flex: 1, marginTop: insets.top + 8, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', backgroundColor: palette.page }, sheetStyle]}
       >
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <GestureDetector gesture={pan}><View collapsable={false}>{header(close)}</View></GestureDetector>
-          {children(close)}
+          <GestureDetector gesture={pan}><View collapsable={false}>{header({ close, finish: leave })}</View></GestureDetector>
+          {children({ close, finish: leave })}
         </KeyboardAvoidingView>
       </Animated.View>
     </View>

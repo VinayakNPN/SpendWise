@@ -142,7 +142,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
   const isDirty = (Object.keys(initial) as (keyof Draft)[]).some((key) => String(draft[key]) !== String(initial[key]));
   const problem = findDraftProblem(draft);
 
-  const save = (close: () => void) => {
+  const save = (finish: () => void) => {
     if (problem) {
       setIsProblemShown(true);
       haptics.problem();
@@ -158,7 +158,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
         haptics.saved();
         showMessage({ text: `${saved.name} changed`, onUndo: () => update({ id, patch: original }) });
       }
-      close();
+      finish();
       return;
     }
     const before = plan.left;
@@ -175,16 +175,16 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
           text: repeats > 0 ? `${saved.name}, ${formatMoney(saved.amount)} saved again. That makes ${repeats + 1} today.` : `${saved.name}, ${formatMoney(saved.amount)} saved`,
           onUndo: () => undoAdd(id),
         });
-        close();
+        finish();
       },
     });
   };
 
-  const removeEntry = (close: () => void) => {
+  const removeEntry = (finish: () => void) => {
     if (!entry) return;
     remove(entry.id);
     showMessage({ text: `${entry.name} deleted`, onUndo: () => restore(entry.id) });
-    close();
+    finish();
   };
 
   const confirmClose = (proceed: () => void) => {
@@ -202,7 +202,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
     <View style={{ flex: 1 }}>
       <Sheet
         confirmClose={confirmClose}
-        header={(close) => (
+        header={({ close, finish }) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 8 }}>
             <IconButton icon="x" label="Close" onPress={close} />
             {isEditing ? <T size={18} weight={700} accessibilityRole="header">Edit</T> : (
@@ -217,11 +217,11 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
                 })}
               </View>
             )}
-            {isEditing && <IconButton icon="trash-2" label={`Delete ${entry?.name}`} end onPress={() => removeEntry(close)} />}
+            {isEditing && <IconButton icon="trash-2" label={`Delete ${entry?.name}`} end onPress={() => removeEntry(finish)} />}
           </View>
         )}
       >
-        {(close) => (
+        {({ finish }) => (
           <>
             <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 8 }}>
               <T weight={600} color={palette.muted} style={{ marginTop: 8 }}>{isEditing ? 'Name' : 'Type it the way you\'d say it'}</T>
@@ -233,7 +233,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
                 placeholder={isTransfer ? 'to savings 5000' : draft.type === 'INCOME' ? 'salary 50000' : 'swiggy 340'}
                 placeholderTextColor={palette.muted}
                 returnKeyType="done"
-                onSubmitEditing={() => save(close)}
+                onSubmitEditing={() => save(finish)}
                 maxLength={60}
                 style={{ minHeight: 48, padding: 0, color: palette.text, fontFamily: 'AnekLatin_600SemiBold', fontSize: 22, borderBottomWidth: 2, borderBottomColor: isProblemShown && amount === 0 ? palette.down : palette.rule }}
               />
@@ -271,7 +271,7 @@ const EntrySheet = ({ entry }: { entry?: Expense }) => {
                   <T weight={600}>{formatMoney(Math.abs(leftAfter))} {leftAfter < 0 ? 'over' : 'left'}</T>
                 </View>
               )}
-              <Button kind="marigold" label="Save" disabled={isPending} onPress={() => save(close)} />
+              <Button kind="marigold" label="Save" disabled={isPending} onPress={() => save(finish)} />
             </View>
           </>
         )}
