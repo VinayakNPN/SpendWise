@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
+import { localMonthKey, nextDueDate } from '../utils/dates';
 const uuidv4 = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
 const DB_NAME = 'app.db';
@@ -8,8 +9,96 @@ export type SyncStatus = 'pending' | 'synced' | 'failed';
 
 export const db = SQLite.openDatabaseSync(DB_NAME);
 
-export const initDatabase = async () => {
-  try {
+/** Columns added after a table first shipped. Older installs receive them on launch. */
+const ADDED_COLUMNS: Record<string, Record<string, string>> = {
+  expenses: {
+    is_recurring: "INTEGER DEFAULT 0",
+    sync_status: "TEXT DEFAULT 'pending'",
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+    account_id: "TEXT",
+    type: "TEXT DEFAULT 'EXPENSE'",
+    from_account_id: "TEXT",
+    to_account_id: "TEXT",
+    status: "TEXT DEFAULT 'CONFIRMED'",
+    source: "TEXT DEFAULT 'MANUAL'",
+    fingerprint: "TEXT",
+    merchant_name: "TEXT",
+    reference_number: "TEXT",
+    occasion: "TEXT",
+    confidence: "REAL",
+  },
+  incomes: {
+    is_recurring: "INTEGER DEFAULT 0",
+    notes: "TEXT",
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+  },
+  categories: {
+    color: "TEXT",
+    monthly_limit: "REAL DEFAULT 0",
+    is_fixed: "INTEGER DEFAULT 0",
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+  },
+  budgets: {
+    updated_at: "TEXT",
+  },
+  goals: {
+    is_debt: "INTEGER DEFAULT 0",
+    completed: "INTEGER DEFAULT 0",
+    notes: "TEXT",
+    sync_status: "TEXT DEFAULT 'pending'",
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+    account_id: "TEXT",
+    monthly_contribution: "REAL",
+    expected_completion_date: "TEXT",
+  },
+  accounts: {
+    target_months: "INTEGER",
+    notes: "TEXT",
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+    opening_balance: "REAL DEFAULT 0",
+    actual_balance: "REAL",
+    last_reconciled_date: "TEXT",
+  },
+  investments: {
+    is_deleted: "INTEGER DEFAULT 0",
+    updated_at: "TEXT",
+    current_value: "REAL",
+    invested_amount: "REAL",
+  },
+  recurring_payments: {
+    due_day: "INTEGER",
+  },
+};
+
+const tableColumns = (table: string): string[] =>
+  db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`).map((column) => column.name);
+
+/** Adds whatever is missing from tables that already exist. Real failures are thrown, not hidden. */
+const addMissingColumns = () => {
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const existing = tableColumns(table);
+    if (existing.length === 0) continue; // the table is created later in this run
+    for (const [name, definition] of Object.entries(columns)) {
+      if (!existing.includes(name)) db.execSync(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition};`);
+    }
+  }
+};
+
+/**
+ * Creates or upgrades the database. Must finish before any screen reads from it.
+ * Everything runs in one transaction, so a failed upgrade leaves the old data untouched.
+ */
+export const initDatabase = () => {
+  db.withTransactionSync(runMigrations);
+  advanceRecurringPayments();
+};
+
+const runMigrations = () => {
     db.execSync(`
       CREATE TABLE IF NOT EXISTS schema_versions (
         version INTEGER PRIMARY KEY,
@@ -18,58 +107,7 @@ export const initDatabase = async () => {
     `);
     const appliedVersions = db.getAllSync<{version: number}>(`SELECT version FROM schema_versions`).map((r: any) => r.version);
 
-    // Ensure all base columns exist (safe to run on every init)
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN is_recurring INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN sync_status TEXT DEFAULT 'pending';`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN updated_at TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN account_id TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN type TEXT DEFAULT 'EXPENSE';`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN from_account_id TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN to_account_id TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN status TEXT DEFAULT 'CONFIRMED';`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN source TEXT DEFAULT 'MANUAL';`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN fingerprint TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN merchant_name TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN reference_number TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN occasion TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE expenses ADD COLUMN confidence REAL;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE incomes ADD COLUMN is_recurring INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE incomes ADD COLUMN notes TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE incomes ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE incomes ADD COLUMN updated_at TEXT;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE categories ADD COLUMN color TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE categories ADD COLUMN monthly_limit REAL DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE categories ADD COLUMN is_fixed INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE categories ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE categories ADD COLUMN updated_at TEXT;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE budgets ADD COLUMN updated_at TEXT;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN is_debt INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN completed INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN notes TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN sync_status TEXT DEFAULT 'pending';`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN updated_at TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN account_id TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN monthly_contribution REAL;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE goals ADD COLUMN expected_completion_date TEXT;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN target_months INTEGER;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN notes TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN updated_at TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN opening_balance REAL DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN actual_balance REAL;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE accounts ADD COLUMN last_reconciled_date TEXT;`); } catch (e) {}
-
-    try { db.execSync(`ALTER TABLE investments ADD COLUMN is_deleted INTEGER DEFAULT 0;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE investments ADD COLUMN updated_at TEXT;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE investments ADD COLUMN current_value REAL;`); } catch (e) {}
-    try { db.execSync(`ALTER TABLE investments ADD COLUMN invested_amount REAL;`); } catch (e) {}
+    addMissingColumns();
 
     if (!appliedVersions.includes(1)) {
     // Expenses Table
@@ -234,6 +272,9 @@ export const initDatabase = async () => {
     db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 1, new Date().toISOString());
     } // End of migration 1
 
+    // Fresh installs need the later columns too, before anything below indexes them
+    addMissingColumns();
+
     if (!appliedVersions.includes(2)) {
 
       db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 2, new Date().toISOString());
@@ -241,7 +282,7 @@ export const initDatabase = async () => {
 
     if (!appliedVersions.includes(3)) {
 
-      try { db.execSync(`UPDATE accounts SET opening_balance = balance;`); } catch (e) {}
+      db.execSync(`UPDATE accounts SET opening_balance = balance;`);
       db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 3, new Date().toISOString());
     }
 
@@ -384,183 +425,90 @@ export const initDatabase = async () => {
       db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 6, new Date().toISOString());
     }
 
-    autoLogRecurringExpenses();
-    advanceRecurringPayments();
-
-    // Clean up test data if any
-    try {
-      db.execSync(`
-        DELETE FROM categories WHERE name = 'TestCat';
-        DELETE FROM accounts WHERE name = 'TestAcc';
-        DELETE FROM expenses WHERE name = 'Test Expense';
-        DELETE FROM incomes WHERE source = 'Test Income';
-        DELETE FROM goals WHERE title = 'Test Goal';
-        DELETE FROM investments WHERE name = 'Test Inv';
-      `);
-    } catch (e) {}
-
-    console.log("Database initialized successfully");
-  } catch (error) {
-    console.error("Database init error:", error);
-    throw error;
-  }
+    // Migration 7: remember the day a bill was set for, so short months don't shift it
+    if (!appliedVersions.includes(7)) {
+      addMissingColumns();
+      const payments = db.getAllSync<{ id: string; next_due: string }>(`SELECT id, next_due FROM recurring_payments WHERE due_day IS NULL`);
+      for (const payment of payments) {
+        db.runSync(`UPDATE recurring_payments SET due_day = ? WHERE id = ?`, new Date(payment.next_due).getDate(), payment.id);
+      }
+      db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 7, new Date().toISOString());
+    }
 };
 
 import { Expense, Goal, Investment, Category, Income, Account, RecurringPayment, Debt, MerchantMapping, PFContribution, PaymentQueueItem } from '../state/types';
 
-export const exportDatabaseToJSON = () => {
-  try {
-    const expenses = db.getAllSync(`SELECT * FROM expenses`);
-    const incomes = db.getAllSync(`SELECT * FROM incomes`);
-    const categories = db.getAllSync(`SELECT * FROM categories`);
-    const goals = db.getAllSync(`SELECT * FROM goals`);
-    const accounts = db.getAllSync(`SELECT * FROM accounts`);
-    const investments = db.getAllSync(`SELECT * FROM investments`);
-    const recurringPayments = db.getAllSync(`SELECT * FROM recurring_payments`);
-    const debt = db.getAllSync(`SELECT * FROM debt`);
-    const merchantMappings = db.getAllSync(`SELECT * FROM merchant_mappings`);
-    const pfContributions = db.getAllSync(`SELECT * FROM pf_contributions`);
-    const goalContributions = db.getAllSync(`SELECT * FROM goal_contributions`);
-    const debtPayments = db.getAllSync(`SELECT * FROM debt_payments`);
-    
-    return JSON.stringify({
-      schema_version: 4,
-      app_version: '2.0.0',
-      exported_at: new Date().toISOString(),
-      expenses, incomes, categories, goals, accounts, investments,
-      recurringPayments, debt, merchantMappings, pfContributions,
-      goalContributions, debtPayments,
-    }, null, 2);
-  } catch (error) {
-    console.error("Export failed", error);
-    return null;
-  }
+/** Backup section name → table. Shared receipts are left out: their images live only on this phone. */
+const BACKUP_TABLES: Record<string, string> = {
+  expenses: 'expenses',
+  incomes: 'incomes',
+  categories: 'categories',
+  goals: 'goals',
+  accounts: 'accounts',
+  investments: 'investments',
+  recurringPayments: 'recurring_payments',
+  debt: 'debt',
+  merchantMappings: 'merchant_mappings',
+  pfContributions: 'pf_contributions',
+  goalContributions: 'goal_contributions',
+  debtPayments: 'debt_payments',
 };
 
-export const importDatabaseFromJSON = (json: string) => {
-  try {
-    const data = JSON.parse(json);
-    const version = data.schema_version || 1;
-    
-    // Clear existing data
-    db.execSync(`DELETE FROM expenses`);
-    db.execSync(`DELETE FROM incomes`);
-    db.execSync(`DELETE FROM categories`);
-    db.execSync(`DELETE FROM goals`);
-    db.execSync(`DELETE FROM accounts`);
-    db.execSync(`DELETE FROM investments`);
-    try { db.execSync(`DELETE FROM recurring_payments`); } catch (e) {}
-    try { db.execSync(`DELETE FROM debt`); } catch (e) {}
-    try { db.execSync(`DELETE FROM merchant_mappings`); } catch (e) {}
-    try { db.execSync(`DELETE FROM pf_contributions`); } catch (e) {}
-    try { db.execSync(`DELETE FROM goal_contributions`); } catch (e) {}
-    try { db.execSync(`DELETE FROM debt_payments`); } catch (e) {}
+const BACKUP_VERSION = 5;
+const OLDEST_BACKUP_VERSION = 4;
 
-    // Re-insert data
-    if (data.expenses) {
-      for (const e of data.expenses) {
+type Row = Record<string, string | number | null>;
+
+/** `settings` carries what lives outside SQLite: budget, payday and PF. */
+export const exportDatabaseToJSON = (settings?: unknown): string => {
+  const sections = Object.entries(BACKUP_TABLES).map(([section, table]) => [section, db.getAllSync<Row>(`SELECT * FROM ${table}`)]);
+  return JSON.stringify({
+    schema_version: BACKUP_VERSION,
+    exported_at: new Date().toISOString(),
+    settings,
+    ...Object.fromEntries(sections),
+  }, null, 2);
+};
+
+/** Reads a backup and rejects anything that is not one, before any stored data is touched. */
+const parseBackup = (json: string) => {
+  let data: any;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new Error('This file is not a valid backup.');
+  }
+  if (!data || typeof data.schema_version !== 'number') throw new Error('This file is not a SpendWise backup.');
+  if (data.schema_version > BACKUP_VERSION) throw new Error('This backup is from a newer version of the app. Update the app first.');
+  if (data.schema_version < OLDEST_BACKUP_VERSION) throw new Error('This backup is too old to restore.');
+  for (const section of Object.keys(BACKUP_TABLES)) {
+    if (!Array.isArray(data[section])) throw new Error(`The backup is incomplete: "${section}" is missing.`);
+  }
+  return data;
+};
+
+/**
+ * Replaces all data with the backup. It is all or nothing: if one row is bad, the
+ * transaction rolls back and the data on the phone stays exactly as it was.
+ * Returns the settings saved with the backup, if it has any.
+ */
+export const importDatabaseFromJSON = (json: string): any => {
+  const data = parseBackup(json);
+  db.withTransactionSync(() => {
+    for (const [section, table] of Object.entries(BACKUP_TABLES)) {
+      const columns = tableColumns(table);
+      db.execSync(`DELETE FROM ${table}`);
+      for (const row of data[section] as Row[]) {
+        // Column names come from our own schema, never from the file
+        const present = columns.filter((column) => row[column] !== undefined);
         db.runSync(
-          `INSERT OR REPLACE INTO expenses (id, name, amount, category, note, date, created_at, updated_at, sync_status, is_deleted, is_recurring, account_id, type, from_account_id, to_account_id, status, source, fingerprint, merchant_name, reference_number, occasion, confidence)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          e.id, e.name, e.amount, e.category, e.note, e.date, e.created_at, e.updated_at, e.sync_status, e.is_deleted || 0, e.is_recurring || 0, e.account_id, e.type || 'EXPENSE', e.from_account_id, e.to_account_id, e.status || 'CLEARED', e.source || 'MANUAL', e.fingerprint, e.merchant_name, e.reference_number, e.occasion, e.confidence
+          `INSERT INTO ${table} (${present.join(', ')}) VALUES (${present.map(() => '?').join(', ')})`,
+          ...present.map((column) => row[column]),
         );
       }
     }
-    if (data.incomes) {
-      for (const i of data.incomes) {
-        db.runSync(`INSERT OR REPLACE INTO incomes (id, source, amount, date, is_recurring, notes, created_at, updated_at, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          i.id, i.source, i.amount, i.date, i.is_recurring || 0, i.notes, i.created_at, i.updated_at, i.is_deleted || 0);
-      }
-    }
-    if (data.categories) {
-      for (const c of data.categories) {
-        db.runSync(`INSERT OR REPLACE INTO categories (id, name, icon, color, monthly_limit, is_fixed, created_at, updated_at, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          c.id, c.name, c.icon, c.color, c.monthly_limit || 0, c.is_fixed || 0, c.created_at, c.updated_at, c.is_deleted || 0);
-      }
-    }
-    if (data.goals) {
-      for (const g of data.goals) {
-        db.runSync(`INSERT OR REPLACE INTO goals (id, title, target_amount, timeline_months, category, priority, saved_amount, is_debt, completed, notes, created_at, updated_at, sync_status, is_deleted, account_id, monthly_contribution, expected_completion_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          g.id, g.title, g.target_amount, g.timeline_months, g.category, g.priority, g.saved_amount || 0, g.is_debt || 0, g.completed || 0, g.notes, g.created_at, g.updated_at, g.sync_status, g.is_deleted || 0, g.account_id, g.monthly_contribution, g.expected_completion_date);
-      }
-    }
-    if (data.accounts) {
-      for (const a of data.accounts) {
-        db.runSync(`INSERT OR REPLACE INTO accounts (id, name, type, balance, opening_balance, target_months, notes, created_at, updated_at, is_deleted, actual_balance, last_reconciled_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          a.id, a.name, a.type, a.balance || 0, a.opening_balance || 0, a.target_months, a.notes, a.created_at, a.updated_at, a.is_deleted || 0, a.actual_balance, a.last_reconciled_date);
-      }
-    }
-    if (data.investments) {
-      for (const inv of data.investments) {
-        db.runSync(`INSERT OR REPLACE INTO investments (id, name, type, monthly_amount, start_date, tenure_months, expected_return, compounding, step_up_enabled, step_up_rate, step_up_frequency, sip_day, notes, created_at, updated_at, sync_status, is_deleted, current_value, invested_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          inv.id, inv.name, inv.type, inv.monthly_amount, inv.start_date, inv.tenure_months, inv.expected_return, inv.compounding, inv.step_up_enabled || 0, inv.step_up_rate, inv.step_up_frequency, inv.sip_day, inv.notes, inv.created_at, inv.updated_at, inv.sync_status, inv.is_deleted || 0, inv.current_value, inv.invested_amount);
-      }
-    }
-    if (data.recurringPayments) {
-      for (const rp of data.recurringPayments) {
-        db.runSync(`INSERT OR REPLACE INTO recurring_payments (id, name, amount, category, account_id, frequency, next_due, status, notes, created_at, updated_at, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          rp.id, rp.name, rp.amount, rp.category, rp.account_id, rp.frequency, rp.next_due, rp.status, rp.notes, rp.created_at, rp.updated_at, rp.is_deleted || 0);
-      }
-    }
-    if (data.debt) {
-      for (const d of data.debt) {
-        db.runSync(`INSERT OR REPLACE INTO debt (id, name, principal, outstanding, interest_rate, min_payment, frequency, due_day, next_payment_date, notes, created_at, updated_at, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          d.id, d.name, d.principal, d.outstanding, d.interest_rate || 0, d.min_payment || 0, d.frequency, d.due_day || 1, d.next_payment_date, d.notes, d.created_at, d.updated_at, d.is_deleted || 0);
-      }
-    }
-    if (data.merchantMappings) {
-      for (const m of data.merchantMappings) {
-        db.runSync(`INSERT OR REPLACE INTO merchant_mappings (id, merchant_name, category, account_id, usage_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          m.id, m.merchant_name, m.category, m.account_id, m.usage_count || 1, m.created_at, m.updated_at);
-      }
-    }
-    if (data.pfContributions) {
-      for (const p of data.pfContributions) {
-        db.runSync(`INSERT OR REPLACE INTO pf_contributions (id, month, employee_amount, employer_amount, total, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          p.id, p.month, p.employee_amount || 0, p.employer_amount || 0, p.total || 0, p.created_at, p.updated_at);
-      }
-    }
-    if (data.goalContributions) {
-      for (const gc of data.goalContributions) {
-        db.runSync(`INSERT OR REPLACE INTO goal_contributions (id, goal_id, amount, date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-          gc.id, gc.goal_id, gc.amount, gc.date, gc.notes, gc.created_at);
-      }
-    }
-    if (data.debtPayments) {
-      for (const dp of data.debtPayments) {
-        db.runSync(`INSERT OR REPLACE INTO debt_payments (id, debt_id, amount, date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-          dp.id, dp.debt_id, dp.amount, dp.date, dp.notes, dp.created_at);
-      }
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Import failed", error);
-    return false;
-  }
-};
-
-export const autoLogRecurringExpenses = () => {
-  try {
-    const fixedCategories = db.getAllSync<any>(`SELECT * FROM categories WHERE is_fixed = 1 AND is_deleted = 0`);
-    if (!fixedCategories.length) return;
-
-    const now = new Date();
-    const currentMonth = now.toISOString().slice(0, 7); // "YYYY-MM"
-
-    fixedCategories.forEach((cat: any) => {
-      if (!cat.monthly_limit) return;
-      const existing = db.getFirstSync<any>(`SELECT id FROM expenses WHERE category = ? AND is_deleted = 0 AND date LIKE ?`, cat.name, `${currentMonth}%`);
-      if (!existing) {
-        db.runSync(
-          `INSERT INTO expenses (id, name, amount, category, date, created_at, is_recurring) VALUES (?, ?, ?, ?, ?, ?, 1)`,
-          uuidv4(), cat.name, cat.monthly_limit, cat.name, now.toISOString(), now.toISOString()
-        );
-      }
-    });
-  } catch (error) {
-    console.error("Auto-log recurring expenses failed: ", error);
-  }
+  });
+  return data.settings;
 };
 
 // Advance recurring payments that are past their due date
@@ -609,32 +557,6 @@ export const addExpense = (data: Omit<Expense, 'id'>) => {
 
 export const getAllExpenses = (): Expense[] => {
   const rows = db.getAllSync<any>(`SELECT * FROM expenses WHERE is_deleted = 0 ORDER BY date DESC`);
-  return rows.map((r: any) => ({
-    id: r.id,
-    name: r.name,
-    amount: r.amount,
-    category: r.category,
-    note: r.note,
-    date: r.date,
-    account_id: r.account_id,
-    type: r.type,
-    from_account_id: r.from_account_id,
-    to_account_id: r.to_account_id,
-    status: r.status,
-    source: r.source,
-    fingerprint: r.fingerprint,
-    merchant_name: r.merchant_name,
-    reference_number: r.reference_number,
-    occasion: r.occasion,
-    confidence: r.confidence,
-  }));
-};
-
-export const getExpensesByMonth = (month: string): Expense[] => {
-  const rows = db.getAllSync<any>(
-    `SELECT * FROM expenses WHERE is_deleted = 0 AND date LIKE ? ORDER BY date DESC`,
-    `${month}%`
-  );
   return rows.map((r: any) => ({
     id: r.id,
     name: r.name,
@@ -1053,8 +975,8 @@ export const addRecurringPayment = (data: Omit<RecurringPayment, 'id' | 'created
   const id = uuidv4();
   const now = new Date().toISOString();
   db.runSync(
-    `INSERT INTO recurring_payments (id, name, amount, category, account_id, frequency, next_due, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id, data.name, data.amount, data.category || null, data.account_id || null, data.frequency, data.next_due, data.status || 'UPCOMING', data.notes || null, now
+    `INSERT INTO recurring_payments (id, name, amount, category, account_id, frequency, next_due, due_day, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, data.name, data.amount, data.category || null, data.account_id || null, data.frequency, data.next_due, new Date(data.next_due).getDate(), data.status || 'UPCOMING', data.notes || null, now
   );
   return id;
 };
@@ -1069,6 +991,7 @@ export const updateRecurringPayment = (id: string, data: Partial<RecurringPaymen
   Object.entries(data).forEach(([key, value]) => {
     if (map[key]) { sets.push(`${map[key]} = ?`); params.push(value); }
   });
+  if (data.next_due) { sets.push(`due_day = ?`); params.push(new Date(data.next_due).getDate()); }
   if (sets.length === 0) return;
   sets.push(`updated_at = ?`);
   params.push(new Date().toISOString(), id);
@@ -1099,14 +1022,7 @@ export const markRecurringPaymentPaid = (paymentId: string, amount?: number) => 
   });
 
   // Advance due date based on frequency
-  const nextDue = new Date(payment.next_due);
-  switch (payment.frequency) {
-    case 'DAILY': nextDue.setDate(nextDue.getDate() + 1); break;
-    case 'WEEKLY': nextDue.setDate(nextDue.getDate() + 7); break;
-    case 'MONTHLY': nextDue.setMonth(nextDue.getMonth() + 1); break;
-    case 'QUARTERLY': nextDue.setMonth(nextDue.getMonth() + 3); break;
-    case 'YEARLY': nextDue.setFullYear(nextDue.getFullYear() + 1); break;
-  }
+  const nextDue = nextDueDate(new Date(payment.next_due), payment.frequency, payment.due_day ?? undefined);
 
   db.runSync(`UPDATE recurring_payments SET status = 'UPCOMING', next_due = ?, updated_at = ? WHERE id = ?`,
     nextDue.toISOString(), now, paymentId);
@@ -1116,14 +1032,7 @@ export const skipRecurringPayment = (paymentId: string) => {
   const payment = db.getFirstSync<any>(`SELECT * FROM recurring_payments WHERE id = ?`, paymentId);
   if (!payment) return;
   
-  const nextDue = new Date(payment.next_due);
-  switch (payment.frequency) {
-    case 'DAILY': nextDue.setDate(nextDue.getDate() + 1); break;
-    case 'WEEKLY': nextDue.setDate(nextDue.getDate() + 7); break;
-    case 'MONTHLY': nextDue.setMonth(nextDue.getMonth() + 1); break;
-    case 'QUARTERLY': nextDue.setMonth(nextDue.getMonth() + 3); break;
-    case 'YEARLY': nextDue.setFullYear(nextDue.getFullYear() + 1); break;
-  }
+  const nextDue = nextDueDate(new Date(payment.next_due), payment.frequency, payment.due_day ?? undefined);
 
   db.runSync(`UPDATE recurring_payments SET status = 'UPCOMING', next_due = ?, updated_at = ? WHERE id = ?`,
     nextDue.toISOString(), new Date().toISOString(), paymentId);
@@ -1281,7 +1190,7 @@ export const deletePFContribution = (id: string) => {
 // Auto-add PF contribution for current month if user has set it up
 export const autoAddMonthlyPF = (monthlyEmployee: number, monthlyEmployer: number) => {
   if (monthlyEmployee <= 0 && monthlyEmployer <= 0) return;
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localMonthKey();
   addPFContribution({ month, employee_amount: monthlyEmployee, employer_amount: monthlyEmployer, total: monthlyEmployee + monthlyEmployer });
 };
 

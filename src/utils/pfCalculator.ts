@@ -1,5 +1,6 @@
 import type { PFContribution, UserPreferences } from '../state/types';
 import { differenceInMonths } from 'date-fns';
+import { dayInMonth, localMonthKey } from './dates';
 
 export const computeDynamicPFBalance = (pfConfig: UserPreferences['pfConfig']) => {
   if (!pfConfig) return { currentBalance: 0, initialBalance: 0, totalContributions: 0, history: [] };
@@ -25,7 +26,7 @@ export const computeDynamicPFBalance = (pfConfig: UserPreferences['pfConfig']) =
   });
 
   // Iterate over months
-  let cursor = new Date(start.getFullYear(), start.getMonth() + 1, contributionDay);
+  let cursor = dayInMonth(start.getFullYear(), start.getMonth() + 1, contributionDay);
   while (cursor <= now) {
     currentBalance += monthlyContribution;
     totalContributions += monthlyContribution;
@@ -35,7 +36,7 @@ export const computeDynamicPFBalance = (pfConfig: UserPreferences['pfConfig']) =
       type: 'MONTHLY',
       balance: currentBalance
     });
-    cursor.setMonth(cursor.getMonth() + 1);
+    cursor = dayInMonth(cursor.getFullYear(), cursor.getMonth() + 1, contributionDay);
   }
 
   return {
@@ -83,7 +84,7 @@ export const calculatePFBalance = (contributions: PFContribution[], annualRate: 
   if (sorted.length > 0) {
     const lastMonth = sorted[sorted.length - 1].month;
     const now = new Date();
-    const currentMonth = now.toISOString().slice(0, 7);
+    const currentMonth = localMonthKey(now);
     
     let cursor = nextMonth(lastMonth);
     while (cursor <= currentMonth && cursor !== lastMonth) {

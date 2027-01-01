@@ -6,7 +6,8 @@ import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { useAppStore } from "../state/AppStore";
 import { useExpensesQuery, useCategoriesQuery, useAccountsQuery, useRecurringPaymentsQuery, useDebtsQuery, useGoalsQuery, usePendingPaymentQueueQuery } from "../state/queries";
-import { budgetSignals, categorySpend, categoryStatus, currentNoSpendStreak, topThreeCategories, weeklyReport, getLast30DaysSpend, calculateAccountBalance } from "../utils/finance";
+import { budgetSignals, categorySpend, categoryStatus, currentNoSpendStreak, topThreeCategories, weeklyReport, getLast30DaysSpend, calculateAccountBalance, describeWeeklyChange } from "../utils/finance";
+import { localDayKey } from "../utils/dates";
 import { calculateSafeToSpend } from "../utils/safeToSpend";
 import { useFinance } from "../utils/useFinance";
 import { FadeInView } from "../components/FadeInView";
@@ -114,9 +115,9 @@ export const DashboardScreen = () => {
   const weekly = weeklyReport(expenses);
   const last30Days = getLast30DaysSpend(expenses);
   
-  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const todayStr = localDayKey();
   const spentToday = expenses
-    .filter(e => e.date.startsWith(todayStr) && (e.type === 'EXPENSE' || !e.type))
+    .filter(e => localDayKey(e.date) === todayStr && (e.type === 'EXPENSE' || !e.type))
     .reduce((sum, e) => sum + e.amount, 0);
 
   const { data: pendingQueueItems = [] } = usePendingPaymentQueueQuery();
@@ -281,8 +282,7 @@ export const DashboardScreen = () => {
           </Text>
           {new Date().getDay() === 0 && (
             <Text style={styles.weeklyText}>
-              Weekly AI report: You spent {formatMoney(weekly.thisWeek)} this week ({weekly.diffPct >= 0 ? "+" : ""}
-              {weekly.diffPct}% vs last week).
+              Weekly report: {formatMoney(weekly.thisWeek)} this week. {describeWeeklyChange(weekly.diffPct)}
             </Text>
           )}
           <View style={styles.streakSection}>

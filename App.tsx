@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useCallback } from "react";
-import { AppState, Platform } from "react-native";
+import React, { useEffect, useRef, useCallback, useState } from "react";
+import { Button, Text, View } from "react-native";
 import { NavigationContainer, NavigationContainerRef } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -242,11 +242,35 @@ function AppContent() {
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
 
-export default function App() {
-  useEffect(() => {
+/** Runs before the first render, because screens start querying as soon as they mount. */
+const prepareDatabase = (): boolean => {
+  try {
     initDatabase();
+    return true;
+  } catch (error) {
+    console.error("Database setup failed:", error);
+    return false;
+  }
+};
+
+export default function App() {
+  const [isReady, setIsReady] = useState(prepareDatabase);
+
+  useEffect(() => {
     registerForPushNotificationsAsync();
   }, []);
+
+  if (!isReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#FFFFFF" }}>
+        <Text style={{ fontSize: 20, fontWeight: "700", color: "#1E1B16" }}>The app could not open your data</Text>
+        <Text style={{ fontSize: 16, marginTop: 8, color: "#1E1B16" }}>
+          Your data has not been changed. Check that the phone has free storage, then try again.
+        </Text>
+        <Button title="Try again" onPress={() => setIsReady(prepareDatabase())} />
+      </View>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>

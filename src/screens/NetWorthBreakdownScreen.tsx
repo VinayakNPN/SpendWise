@@ -52,7 +52,7 @@ export const NetWorthBreakdownScreen = () => {
   const { data: expenses = [] } = useExpensesQuery();
   const { data: debts = [] } = useDebtsQuery();
 
-  const { netWorth, assets, liabilities, accountsTotal, investmentsActual, pfBalance, explicitDebtsTotal: calcExplicitDebts, goalLiabilities } = calculateNetWorth(accounts, goals, investments, [], expenses, preferences, debts);
+  const { netWorth, assets, liabilities, accountsTotal, investmentsActual, pfBalance, goalSavings, explicitDebtsTotal: calcExplicitDebts, goalLiabilities } = calculateNetWorth(accounts, goals, investments, [], expenses, preferences, debts);
 
   // Group accounts
   const bankAccounts = accounts.filter(a => a.type === 'BANK' || a.type === 'SAVINGS' || a.type === 'EMERGENCY_FUND');
@@ -125,6 +125,19 @@ export const NetWorthBreakdownScreen = () => {
           </View>
         </PressableScale>
 
+        {/* Savings held in goals without a linked account */}
+        {goalSavings > 0 && (
+          <PressableScale style={styles.card} onPress={() => navigation.navigate("Advisor", { screen: "Goals" })}>
+            <View style={styles.row}>
+              <View>
+                <Text style={styles.name}>Saved in Goals</Text>
+                <Text style={styles.subText}>not linked to an account</Text>
+              </View>
+              <Text style={styles.value}>{formatMoney(goalSavings)}</Text>
+            </View>
+          </PressableScale>
+        )}
+
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total Assets</Text>
           <Text style={styles.totalValueAssets}>{formatMoney(assets)}</Text>
@@ -146,7 +159,7 @@ export const NetWorthBreakdownScreen = () => {
         <PressableScale style={styles.card} onPress={() => navigation.navigate("Advisor", { screen: "Goals" })}>
           <View style={styles.row}>
             <View>
-              <Text style={styles.name}>Other Liabilities (Goals)</Text>
+              <Text style={styles.name}>Debt Goals</Text>
               <Text style={styles.subText}>from goal planner</Text>
             </View>
             <Text style={styles.value}>{formatMoney(goalLiabilities)}</Text>

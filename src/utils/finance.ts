@@ -1,5 +1,6 @@
-import { differenceInCalendarDays, startOfWeek, subDays, format } from "date-fns";
+import { differenceInCalendarDays, startOfWeek, subDays } from "date-fns";
 import { computeDynamicPFBalance } from './pfCalculator';
+import { dayInMonth, localDayKey } from './dates';
 import type { BudgetState, Expense, Account, Goal, Investment, Income, UserPreferences } from "../state/types";
 
 export const calculateAccountBalance = (account: Account, transactions: Expense[]) => {
@@ -50,21 +51,22 @@ export const calculateNetWorth = (accounts: Account[], goals: Goal[], investment
 
   const pfBalance = preferences?.pfConfig ? computeDynamicPFBalance(preferences.pfConfig).currentBalance : 0;
 
-  const assets = accountsTotal + investmentsActual + pfBalance;
-  
-  // Explicit debts
+  // Money moved into a goal that has no account of its own. It left an account above, so count it here.
+  const goalSavings = goals
+    .filter(g => !g.isDebt && !g.account_id)
+    .reduce((sum, g) => sum + Math.max(0, calculateGoalProgress(g.id, undefined, transactions)), 0);
+
+  const assets = accountsTotal + investmentsActual + pfBalance + goalSavings;
+
   const explicitDebtsTotal = debts.reduce((sum, d) => sum + (d.outstanding || 0), 0);
 
-  // Goal liabilities (all active goals)
+  // Only debt goals are owed. A savings target is a plan, not a liability.
   const goalLiabilities = goals
-    .filter(g => !g.completed)
-    .reduce((sum, g) => {
-      const saved = calculateGoalProgress(g.id, g.account_id, transactions);
-      return sum + Math.max(0, g.targetAmount - saved);
-    }, 0);
-    
+    .filter(g => g.isDebt && !g.completed)
+    .reduce((sum, g) => sum + Math.max(0, g.targetAmount - calculateGoalProgress(g.id, g.account_id, transactions)), 0);
+
   const liabilities = goalLiabilities + explicitDebtsTotal;
-  return { netWorth: assets - liabilities, assets, liabilities, accountsTotal, investmentsActual, pfBalance, explicitDebtsTotal, goalLiabilities };
+  return { netWorth: assets - liabilities, assets, liabilities, accountsTotal, investmentsActual, pfBalance, goalSavings, explicitDebtsTotal, goalLiabilities };
 };
 
 export const formatMoney = (val: number | string | undefined | null, isPrivacyEnabled: boolean = false) => {
@@ -85,47 +87,46 @@ export const formatInputMoney = (val: string | number | undefined | null): strin
   return Number(parsed).toLocaleString('en-IN');
 };
 
-export const getCurrentBudgetCycle = (paycheckDate: number = 1) => {
-  const pd = Math.max(1, Math.min(31, Math.round(paycheckDate)));
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const date = now.getDate();
+/** Budget cycle from payday to the day before the next one. `offset` -1 is the previous cycle. */
+export const getBudgetCycle = (paycheckDate: number = 1, offset: number = 0, now: Date = new Date()) => {
+  const payday = Math.max(1, Math.min(31, Math.round(paycheckDate)));
+  const thisMonthsPayday = dayInMonth(now.getFullYear(), now.getMonth(), payday);
+  const startMonth = now.getMonth() + (now < thisMonthsPayday ? -1 : 0) + offset;
 
-  let startMonth = month;
-  let startYear = year;
-
-  if (date < pd) {
-    startMonth = month - 1;
-    if (startMonth < 0) {
-      startMonth = 11;
-      startYear = year - 1;
-    }
-  }
-
-  const start = new Date(startYear, startMonth, pd, 0, 0, 0);
-  
-  // End date is one day before the NEXT paycheck date
-  const end = new Date(startYear, startMonth + 1, pd, 0, 0, 0);
+  const start = dayInMonth(now.getFullYear(), startMonth, payday);
+  const end = dayInMonth(now.getFullYear(), startMonth + 1, payday);
   end.setMilliseconds(-1); // 23:59:59.999 of the day before
-
   return { start, end };
 };
 
-export const inCurrentCycle = (dateStr: string, paycheckDate: number = 1) => {
-  const { start, end } = getCurrentBudgetCycle(paycheckDate);
+export const getCurrentBudgetCycle = (paycheckDate: number = 1) => getBudgetCycle(paycheckDate);
+
+const isSpend = (e: Expense) => e.type === 'EXPENSE' || !e.type;
+
+const inCycle = (dateStr: string, paycheckDate: number, offset: number) => {
+  const { start, end } = getBudgetCycle(paycheckDate, offset);
   const d = new Date(dateStr);
   return d >= start && d <= end;
 };
 
-export const monthlySpend = (expenses: Expense[], paycheckDate: number = 1) =>
+export const inCurrentCycle = (dateStr: string, paycheckDate: number = 1) => inCycle(dateStr, paycheckDate, 0);
+
+export const monthlySpend = (expenses: Expense[], paycheckDate: number = 1, offset: number = 0) =>
   expenses
-    .filter((e) => (e.type === 'EXPENSE' || !e.type) && inCurrentCycle(e.date, paycheckDate))
+    .filter((e) => isSpend(e) && inCycle(e.date, paycheckDate, offset))
     .reduce((acc, item) => acc + item.amount, 0);
+
+/** Extra income for this cycle: one-off income received in it, plus income that repeats every month. */
+export const monthlyExtraIncome = (incomes: Income[], paycheckDate: number = 1) => {
+  const { end } = getBudgetCycle(paycheckDate);
+  return incomes
+    .filter((i) => inCurrentCycle(i.date, paycheckDate) || (i.is_recurring && new Date(i.date) <= end))
+    .reduce((sum, i) => sum + i.amount, 0);
+};
 
 export const categorySpend = (expenses: Expense[], paycheckDate: number = 1) => {
   const map: Record<string, number> = {};
-  for (const item of expenses.filter((e) => (e.type === 'EXPENSE' || !e.type) && inCurrentCycle(e.date, paycheckDate))) {
+  for (const item of expenses.filter((e) => isSpend(e) && inCurrentCycle(e.date, paycheckDate))) {
     map[item.category] = (map[item.category] ?? 0) + item.amount;
   }
   return map;
@@ -174,50 +175,57 @@ export const topThreeCategories = (expenses: Expense[], paycheckDate: number = 1
     .map(([name, value]) => ({ name, value, pct: total ? Math.round((value / total) * 100) : 0 }));
 };
 
+/** Days in a row without spending, up to 30. Days before the first entry don't count: nobody was logging yet. */
 export const currentNoSpendStreak = (expenses: Expense[]) => {
-  const byDay = new Set(expenses.filter(e => e.type === 'EXPENSE' || !e.type).map((e) => e.date.slice(0, 10)));
+  const spendDays = new Set(expenses.filter(isSpend).map((e) => localDayKey(e.date)));
+  if (expenses.length === 0) return 0;
+  const firstDay = expenses.map((e) => localDayKey(e.date)).reduce((a, b) => (a < b ? a : b));
+
   let streak = 0;
-  const cursor = new Date();
   for (let i = 0; i < 30; i += 1) {
-    const key = cursor.toISOString().slice(0, 10);
-    if (byDay.has(key)) break;
+    const day = localDayKey(subDays(new Date(), i));
+    if (day < firstDay || spendDays.has(day)) break;
     streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
   }
   return streak;
 };
 
+/**
+ * This week so far against the same days of last week, so Monday isn't compared with a full week.
+ * `diffPct` is null when last week has no spending to compare with.
+ */
 export const weeklyReport = (expenses: Expense[]) => {
   const now = new Date();
   const startOfThisWeek = startOfWeek(now, { weekStartsOn: 1 });
   const startOfLastWeek = subDays(startOfThisWeek, 7);
-  
-  const expensesOnly = expenses.filter(e => e.type === 'EXPENSE' || !e.type);
-  
-  const thisWeek = expensesOnly.filter(e => new Date(e.date) >= startOfThisWeek).reduce((sum, e) => sum + e.amount, 0);
-  const lastWeek = expensesOnly.filter(e => {
-    const d = new Date(e.date);
-    return d >= startOfLastWeek && d < startOfThisWeek;
-  }).reduce((sum, e) => sum + e.amount, 0);
+  const sameTimeLastWeek = subDays(now, 7);
 
+  const spentBetween = (from: Date, to: Date) => expenses
+    .filter((e) => isSpend(e) && new Date(e.date) >= from && new Date(e.date) <= to)
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const thisWeek = spentBetween(startOfThisWeek, now);
+  const lastWeek = spentBetween(startOfLastWeek, sameTimeLastWeek);
   const diff = thisWeek - lastWeek;
-  const diffPct = lastWeek === 0 ? 0 : Math.round((diff / lastWeek) * 100);
+  const diffPct = lastWeek === 0 ? null : Math.round((diff / lastWeek) * 100);
 
   return { thisWeek, lastWeek, diff, diffPct };
 };
 
+/** One plain sentence for the weekly change, shared by every screen that shows it. */
+export const describeWeeklyChange = (diffPct: number | null) => {
+  if (diffPct === null) return 'Nothing was logged by this point last week, so there is no comparison yet.';
+  if (diffPct === 0) return 'You spent the same as by this point last week.';
+  return `You spent ${Math.abs(diffPct)}% ${diffPct > 0 ? 'more' : 'less'} than by this point last week.`;
+};
+
 export const getLast30DaysSpend = (expenses: Expense[]) => {
-  const result = [];
   const today = new Date();
-  const expensesOnly = expenses.filter(e => e.type === 'EXPENSE' || !e.type);
-  for (let i = 29; i >= 0; i--) {
-    const d = subDays(today, i);
-    const dateStr = format(d, 'yyyy-MM-dd');
-    const spentToday = expensesOnly.filter(e => e.date.startsWith(dateStr)).reduce((sum, e) => sum + e.amount, 0);
-    result.push({
-      date: d,
-      noSpend: spentToday === 0
-    });
-  }
-  return result;
+  const spendDays = new Set(expenses.filter(isSpend).map((e) => localDayKey(e.date)));
+  const firstDay = expenses.map((e) => localDayKey(e.date)).sort()[0];
+  return Array.from({ length: 30 }, (_, i) => {
+    const date = subDays(today, 29 - i);
+    const day = localDayKey(date);
+    return { date, noSpend: firstDay !== undefined && day >= firstDay && !spendDays.has(day) };
+  });
 };

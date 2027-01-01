@@ -1,42 +1,25 @@
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system";
-import { Alert } from "react-native";
-import { importDatabaseFromJSON } from "./database";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import type { BudgetState, UserPreferences } from "../state/types";
+import { localDayKey } from "../utils/dates";
+import { exportDatabaseToJSON, importDatabaseFromJSON } from "./database";
 
-export const pickAndRestoreBackup = async (): Promise<boolean> => {
-  try {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: "application/json",
-      copyToCacheDirectory: true,
-    });
+export type BackupSettings = { budget?: BudgetState; preferences?: UserPreferences };
 
-    if (result.canceled) return false;
+/** Writes a backup file and opens the share sheet. Returns the file path when sharing is unavailable. */
+export const shareBackup = async (settings: BackupSettings): Promise<string | null> => {
+  const fileUri = `${FileSystem.documentDirectory}SpendWise_Backup_${localDayKey()}.json`;
+  await FileSystem.writeAsStringAsync(fileUri, exportDatabaseToJSON(settings));
+  if (!(await Sharing.isAvailableAsync())) return fileUri;
+  await Sharing.shareAsync(fileUri);
+  return null;
+};
 
-    const file = result.assets[0];
-    const fileContent = await FileSystem.readAsStringAsync(file.uri);
-    
-    let data;
-    try {
-      data = JSON.parse(fileContent);
-    } catch (e) {
-      Alert.alert("Invalid Backup File", "The selected file is not a valid JSON backup.");
-      return false;
-    }
-
-    if (!data.schema_version) {
-      Alert.alert("Invalid Backup File", "Missing schema version.");
-      return false;
-    }
-
-    // In the future, we can add schema migration logic here before importing.
-    // For now, database.ts's importDatabaseFromJSON handles schema 4 robustly.
-    
-    importDatabaseFromJSON(fileContent);
-    Alert.alert("Restore Successful", "Your data has been successfully restored. Please restart the app for all changes to take effect.");
-    return true;
-
-  } catch (error: any) {
-    Alert.alert("Restore Failed", error.message || "Something went wrong.");
-    return false;
-  }
+/** Lets the user pick a backup and restores it. Returns null if they cancel; throws if the file is unusable. */
+export const pickAndRestoreBackup = async (): Promise<BackupSettings | null> => {
+  const result = await DocumentPicker.getDocumentAsync({ type: "application/json", copyToCacheDirectory: true });
+  if (result.canceled) return null;
+  const json = await FileSystem.readAsStringAsync(result.assets[0].uri);
+  return importDatabaseFromJSON(json) ?? {};
 };

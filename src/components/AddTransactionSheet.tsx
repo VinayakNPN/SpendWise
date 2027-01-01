@@ -4,6 +4,7 @@ import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence } from 'react-native-reanimated';
 import { useTheme } from "../state/ThemeContext";
 import { useCategoriesQuery, useAccountsQuery, useAddExpenseMutation, useUpdateExpenseMutation, useExpensesQuery } from "../state/queries";
+import { localDayKey } from "../utils/dates";
 import { PressableScale } from "./PressableScale";
 import { formatInputMoney, parseInputMoney, formatMoney } from "../utils/finance";
 import { suggestForMerchant } from "../services/merchantIntelligence";
@@ -186,10 +187,10 @@ export const AddTransactionSheet = ({ visible, onClose, initialData }: AddTransa
     
     if (!initialData && !forceSave && type === "EXPENSE") {
       // Duplicate Detection
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDayKey();
       const recentDuplicates = expenses.filter(e => 
         e.amount === parsedAmount && 
-        e.date.startsWith(today) && 
+        localDayKey(e.date) === today && 
         e.type === "EXPENSE"
       );
       

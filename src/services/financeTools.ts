@@ -4,6 +4,7 @@
  */
 import { getAllExpenses, getAccounts, getGoals, getInvestments, getIncomes, getRecurringPayments, getDebts, getPFContributions } from '../services/database';
 import { calculateAccountBalance, monthlySpend, categorySpend, budgetSignals, calculateNetWorth, getCurrentBudgetCycle } from '../utils/finance';
+import { localMonthKey } from '../utils/dates';
 import { calculateSafeToSpend, spendAutopsy } from '../utils/safeToSpend';
 import { calculatePFBalance } from '../utils/pfCalculator';
 import { calculateInvestmentProjections } from '../utils/investmentCalc';
@@ -76,8 +77,8 @@ export const financeTools = {
 
   comparePeriods: (currentMonth: string, previousMonth: string): FinanceToolResult => {
     const expenses = getAllExpenses();
-    const current = expenses.filter(e => e.date.startsWith(currentMonth));
-    const previous = expenses.filter(e => e.date.startsWith(previousMonth));
+    const current = expenses.filter(e => localMonthKey(e.date) === currentMonth);
+    const previous = expenses.filter(e => localMonthKey(e.date) === previousMonth);
     const result = spendAutopsy(current, previous);
     return { tool: 'comparePeriods', data: result, summary: `Spending ${result.percentChange >= 0 ? 'up' : 'down'} ${Math.abs(result.percentChange)}%: ₹${Math.round(result.currentTotal).toLocaleString('en-IN')} vs ₹${Math.round(result.previousTotal).toLocaleString('en-IN')}` };
   },
@@ -118,9 +119,9 @@ export const buildFinancialContext = (budget: BudgetState): string => {
   try { parts.push(financeTools.getPFSummary().summary); } catch (e) {}
   try {
     const now = new Date();
-    const currentMonth = now.toISOString().slice(0, 7);
+    const currentMonth = localMonthKey(now);
     const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevMonth = prevDate.toISOString().slice(0, 7);
+    const prevMonth = localMonthKey(prevDate);
     parts.push(financeTools.comparePeriods(currentMonth, prevMonth).summary);
   } catch (e) {}
 

@@ -1,5 +1,6 @@
 import type { Account, Expense, Investment, Debt, Goal } from '../state/types';
 import { calculateAccountBalance } from './finance';
+import { localMonthKey } from './dates';
 
 /**
  * Financial Time Machine: Reconstruct what your finances looked like on any past date
@@ -55,9 +56,9 @@ export const reconstructFinancialState = (
   });
 
   // Spending that month
-  const targetMonth = targetDate.toISOString().slice(0, 7);
+  const targetMonth = localMonthKey(targetDate);
   const monthSpending = transactionsAtDate
-    .filter(t => t.date.startsWith(targetMonth) && (t.type === 'EXPENSE' || !t.type))
+    .filter(t => localMonthKey(t.date) === targetMonth && (t.type === 'EXPENSE' || !t.type))
     .reduce((sum, t) => sum + t.amount, 0);
 
   return {

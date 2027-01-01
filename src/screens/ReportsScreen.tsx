@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../state/ThemeContext';
 import { useAppStore } from '../state/AppStore';
 import { useExpensesQuery, useIncomesQuery } from '../state/queries';
-import { monthlySpend, categorySpend, formatMoney } from '../utils/finance';
+import { monthlySpend, monthlyExtraIncome, categorySpend, formatMoney } from '../utils/finance';
 import type { ThemeColors } from '../utils/theme';
 import { Spacing, FontSize, Radius } from '../utils/theme';
 
@@ -45,16 +45,16 @@ export const ReportsScreen = () => {
   const { data: incomes = [] } = useIncomesQuery();
   const { budget } = useAppStore();
 
-  const currentMonthSpend = monthlySpend(expenses);
-  const catSplit = categorySpend(expenses);
-  
-  const totalExtraIncome = incomes.reduce((sum, inc) => sum + inc.amount, 0);
-  const totalIncome = (budget.monthlyIncome || 0) + totalExtraIncome;
-  
-  // Previous Month Spend Approximation (Just an example, in reality we'd filter by date)
-  const previousMonthSpend = monthlySpend(expenses, 1); // Need to implement date shifting in finance utils
+  const payday = budget.paycheckDate || 1;
+  const currentMonthSpend = monthlySpend(expenses, payday);
+  const previousMonthSpend = monthlySpend(expenses, payday, -1);
+  const catSplit = categorySpend(expenses, payday);
+  const totalIncome = (budget.monthlyIncome || 0) + monthlyExtraIncome(incomes, payday);
+
   const momChange = currentMonthSpend - previousMonthSpend;
-  const momChangePct = previousMonthSpend ? (momChange / previousMonthSpend) * 100 : 0;
+  const momChangeText = previousMonthSpend
+    ? `${momChange > 0 ? '+' : ''}${((momChange / previousMonthSpend) * 100).toFixed(1)}%`
+    : 'Nothing to compare yet';
 
   const sortedCats = Object.entries(catSplit).sort((a, b) => b[1] - a[1]);
 
@@ -117,7 +117,7 @@ export const ReportsScreen = () => {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Month over Month</Text>
         <View style={styles.statRow}>
-          <Text style={styles.statLabel}>This Month</Text>
+          <Text style={styles.statLabel}>This Month so far</Text>
           <Text style={styles.statValue}>{formatMoney(currentMonthSpend)}</Text>
         </View>
         <View style={styles.statRow}>
@@ -128,7 +128,7 @@ export const ReportsScreen = () => {
         <View style={styles.statRow}>
           <Text style={styles.statLabel}>Change</Text>
           <Text style={[styles.statValue, { color: momChange > 0 ? colors.destructive : colors.success }]}>
-            {momChange > 0 ? '+' : ''}{momChangePct.toFixed(1)}%
+            {momChangeText}
           </Text>
         </View>
       </View>

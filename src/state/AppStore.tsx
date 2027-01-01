@@ -25,7 +25,6 @@ const defaultBudget: BudgetState = {
     Health: 0,
     Entertainment: 0,
     Shopping: 0,
-    Sapna: 0,
     Other: 0
   }
 };

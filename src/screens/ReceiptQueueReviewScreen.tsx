@@ -6,6 +6,7 @@
  * and either approves (creating a transaction) or rejects the item.
  */
 
+import { localDayKey } from '../utils/dates';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -219,7 +220,7 @@ export const ReceiptQueueReviewScreen = () => {
   const [category, setCategory] = useState('');
   const [accountId, setAccountId] = useState('');
   const [note, setNote] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(localDayKey());
 
   useEffect(() => {
     if (item) {
@@ -230,8 +231,8 @@ export const ReceiptQueueReviewScreen = () => {
       setNote(item.note || '');
       setDate(
         item.date
-          ? item.date.split('T')[0]
-          : new Date().toISOString().split('T')[0],
+          ? localDayKey(item.date)
+          : localDayKey(),
       );
     }
   }, [item?.id]);

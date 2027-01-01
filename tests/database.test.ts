@@ -1,0 +1,91 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import * as store from '../src/services/database';
+
+const { db } = store;
+const count = (table: string) => db.getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)!.n;
+const lunch = { name: 'Lunch', amount: 120, category: 'Food', date: '2027-01-14T07:00:00.000Z' };
+
+const wipe = () => {
+  const tables = db.getAllSync<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`);
+  tables.forEach(({ name }) => db.execSync(`DROP TABLE ${name}`));
+};
+
+beforeEach(() => { wipe(); store.initDatabase(); });
+
+test('a fresh install can save an expense straight away', () => {
+  store.addExpense(lunch);
+  assert.equal(store.getAllExpenses()[0].amount, 120);
+  assert.equal(store.getAllExpenses()[0].status, 'CLEARED');
+});
+
+test('opening the app again adds no expenses and keeps the data', () => {
+  store.addExpense(lunch);
+  store.initDatabase();
+  store.initDatabase();
+  assert.equal(count('expenses'), 1);
+  assert.equal(count('categories'), 11);
+});
+
+test('an install left half set up by the old version is repaired', () => {
+  // The old first launch finished step 1 to 3, then failed inside step 4
+  db.execSync(`DELETE FROM schema_versions WHERE version > 3`);
+  db.execSync(`DROP INDEX idx_expense_status`);
+  db.execSync(`ALTER TABLE expenses DROP COLUMN status`);
+  store.initDatabase();
+  store.addExpense(lunch);
+  assert.equal(count('expenses'), 1);
+});
+
+test('an upgrade keeps old rows and remembers each bill day', () => {
+  store.addRecurringPayment({ name: 'Rent', amount: 9000, category: 'Rent', frequency: 'MONTHLY', next_due: new Date(2027, 0, 31, 9).toISOString(), status: 'UPCOMING' });
+  db.execSync(`DELETE FROM schema_versions WHERE version = 7`);
+  db.execSync(`ALTER TABLE recurring_payments DROP COLUMN due_day`);
+  store.initDatabase();
+  assert.equal(db.getFirstSync<any>(`SELECT due_day FROM recurring_payments`).due_day, 31);
+});
+
+test('a failed upgrade leaves the old data as it was', () => {
+  store.addExpense(lunch);
+  db.execSync(`DELETE FROM schema_versions WHERE version >= 6`);
+  db.execSync(`DROP TABLE payment_queue`);
+  db.execSync(`CREATE TABLE payment_queue (id TEXT)`); // wrong shape, so its index cannot be built
+  assert.throws(() => store.initDatabase());
+  assert.equal(count('expenses'), 1);
+  assert.equal(db.getFirstSync<any>(`SELECT MAX(version) AS v FROM schema_versions`).v, 5);
+});
+
+test('a monthly bill on the 31st does not drift', () => {
+  const id = store.addRecurringPayment({ name: 'Rent', amount: 9000, category: 'Rent', frequency: 'MONTHLY', next_due: new Date(2027, 0, 31, 9).toISOString(), status: 'UPCOMING' });
+  const due = () => new Date(store.getRecurringPayments()[0].next_due).toDateString();
+  store.skipRecurringPayment(id);
+  assert.equal(due(), 'Sun Feb 28 2027');
+  store.markRecurringPaymentPaid(id);
+  assert.equal(due(), 'Wed Mar 31 2027');
+  assert.equal(count('expenses'), 1);
+});
+
+test('backup and restore return every row and the settings', () => {
+  store.addExpense({ ...lunch, merchant_name: 'Canteen' });
+  store.addAccount({ name: 'HDFC', type: 'BANK', balance: 500, opening_balance: 500 });
+  const before = JSON.parse(store.exportDatabaseToJSON({ budget: { paycheckDate: 5 } }));
+  wipe();
+  store.initDatabase();
+  assert.deepEqual(store.importDatabaseFromJSON(JSON.stringify(before)), { budget: { paycheckDate: 5 } });
+  const after = JSON.parse(store.exportDatabaseToJSON({ budget: { paycheckDate: 5 } }));
+  assert.deepEqual({ ...after, exported_at: '' }, { ...before, exported_at: '' });
+});
+
+test('a bad backup changes nothing', () => {
+  store.addExpense(lunch);
+  const good = JSON.parse(store.exportDatabaseToJSON());
+  const badRow = { ...good, expenses: [...good.expenses, { id: 'x', name: 'No amount' }] };
+  const { goals, ...incomplete } = good;
+  const files = [JSON.stringify(badRow), JSON.stringify(incomplete), JSON.stringify({ ...good, schema_version: 99 }), 'not json', 'null'];
+  for (const file of files) {
+    assert.throws(() => store.importDatabaseFromJSON(file));
+    assert.equal(count('expenses'), 1);
+    assert.equal(count('categories'), 11);
+  }
+});

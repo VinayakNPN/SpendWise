@@ -1,3 +1,4 @@
+import { localDayKey, localMonthKey } from "../utils/dates";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Modal } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -6,7 +7,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppStore } from "../state/AppStore";
 import { useExpensesQuery, useAccountsQuery, useInvestmentsQuery, useGoalsQuery, useIncomesQuery, useDebtsQuery } from "../state/queries";
 import { askGroq } from "../services/groq";
-import { budgetSignals, categorySpend, monthlySpend, topThreeCategories, weeklyReport, calculateNetWorth } from "../utils/finance";
+import { budgetSignals, categorySpend, monthlySpend, topThreeCategories, weeklyReport, describeWeeklyChange, calculateNetWorth } from "../utils/finance";
 import { useFinance } from "../utils/useFinance";
 import { calculateInvestmentProjections } from "../utils/investmentCalc";
 import { buildFinancialContext } from "../services/financeTools";
@@ -133,7 +134,7 @@ export const AIInsightsScreen = () => {
   ];
 
   // Calculations for insights
-  const thisMonthExpenses = expenses.filter(e => new Date(e.date).getMonth() === new Date().getMonth() && (e.type === 'EXPENSE' || !e.type));
+  const thisMonthExpenses = expenses.filter(e => localMonthKey(e.date) === localMonthKey() && (e.type === 'EXPENSE' || !e.type));
   const largestExpense = thisMonthExpenses.sort((a, b) => b.amount - a.amount)[0];
   const totalSpendMonth = thisMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const categoryKeys = Object.keys(split).sort((a, b) => split[b] - split[a]);
@@ -141,12 +142,12 @@ export const AIInsightsScreen = () => {
   useEffect(() => {
     const isSunday = new Date().getDay() === 0;
     const tag = "Weekly AI report:";
-    const alreadyPosted = aiHistory.some((msg) => msg.role === "assistant" && msg.text.includes(tag) && msg.createdAt.slice(0, 10) === new Date().toISOString().slice(0, 10));
+    const alreadyPosted = aiHistory.some((msg) => msg.role === "assistant" && msg.text.includes(tag) && localDayKey(msg.createdAt) === localDayKey());
 
     if (isSunday && !alreadyPosted) {
       const generateWeekly = async () => {
         addChatMessage({ role: "assistant", text: `${tag} Generating your weekly analysis...` });
-        const context = `Weekly spend: ${formatMoney(weekly.thisWeek)}. Difference from last week: ${weekly.diffPct}%.`;
+        const context = `Weekly spend: ${formatMoney(weekly.thisWeek)}. ${describeWeeklyChange(weekly.diffPct)}`;
         const prompt = "Write a very short (1-2 sentences) weekly financial review for the user based on their weekly spend context. Give a quick encouraging note.";
         try {
           const reply = await askGroq(prompt, context);
@@ -154,7 +155,7 @@ export const AIInsightsScreen = () => {
         } catch {
           addChatMessage({
             role: "assistant",
-            text: `${tag} You spent ${formatMoney(weekly.thisWeek)} this week and ${weekly.diffPct >= 0 ? "increased" : "reduced"} by ${Math.abs(weekly.diffPct)}% vs last week.`,
+            text: `${tag} ${formatMoney(weekly.thisWeek)} this week. ${describeWeeklyChange(weekly.diffPct)}`,
           });
         }
       };
@@ -309,14 +310,12 @@ export const AIInsightsScreen = () => {
                 This week: <Text style={{ fontWeight: "700" }}>{formatMoney(weekly.thisWeek)}</Text>
               </Text>
               <Text style={{ color: colors.text, fontSize: FontSize.body }}>
-                Last week: <Text style={{ fontWeight: "700" }}>{formatMoney(weekly.lastWeek)}</Text>
+                Last week by now: <Text style={{ fontWeight: "700" }}>{formatMoney(weekly.lastWeek)}</Text>
               </Text>
               
               <View style={styles.insightBox}>
                 <Text style={styles.insightText}>
-                  {weekly.diffPct > 0 
-                    ? `You spent ${weekly.diffPct.toFixed(0)}% more this week.`
-                    : `Great job! You spent ${Math.abs(weekly.diffPct).toFixed(0)}% less this week.`}
+                  {describeWeeklyChange(weekly.diffPct)}
                 </Text>
               </View>
             </View>

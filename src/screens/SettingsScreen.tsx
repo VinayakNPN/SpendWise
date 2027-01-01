@@ -1,15 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, BackHandler } from "react-native";
 import { MaterialCommunityIcons, Feather, Ionicons } from "@expo/vector-icons";
-import * as FileSystem from "expo-file-system";
-import * as Sharing from "expo-sharing";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { useAppStore } from "../state/AppStore";
 import { formatInputMoney, parseInputMoney } from "../utils/finance";
 import { useFinance } from "../utils/useFinance";
-import { exportDatabaseToJSON } from "../services/database";
-import { pickAndRestoreBackup } from "../services/backup";
+import { useQueryClient } from "@tanstack/react-query";
+import { shareBackup, pickAndRestoreBackup } from "../services/backup";
 import { useCategoriesQuery, useAddCategoryMutation, useUpdateCategoryMutation, useDeleteCategoryMutation, useIncomesQuery, useAddIncomeMutation, useDeleteIncomeMutation, useAccountsQuery, useAddAccountMutation, useDeleteAccountMutation, useUpdateAccountMutation } from "../state/queries";
 import { PressableScale } from "../components/PressableScale";
 import { useTheme } from "../state/ThemeContext";
@@ -184,28 +182,27 @@ export const SettingsScreen = () => {
 
 
 
+  const queryClient = useQueryClient();
+
   const handleExportData = async () => {
     try {
-      const json = exportDatabaseToJSON();
-      if (!json) throw new Error("Failed to export data");
-      
-      const fileUri = `${(FileSystem as any).documentDirectory}Velnora_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-      await FileSystem.writeAsStringAsync(fileUri, json);
-      
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri);
-      } else {
-        Alert.alert("Export Successful", `File saved to ${fileUri}`);
-      }
+      const savedTo = await shareBackup({ budget, preferences });
+      if (savedTo) Alert.alert("Backup saved", `The file is at ${savedTo}`);
     } catch (e: any) {
-      Alert.alert("Export Failed", e.message || "Something went wrong.");
+      Alert.alert("Backup failed", e.message || "Something went wrong.");
     }
   };
 
   const handleImportData = async () => {
-    const success = await pickAndRestoreBackup();
-    if (success) {
-      // Force refresh data in UI if needed, or rely on restart
+    try {
+      const restored = await pickAndRestoreBackup();
+      if (!restored) return;
+      if (restored.budget) setBudget(restored.budget);
+      if (restored.preferences) setPreferences(restored.preferences);
+      await queryClient.invalidateQueries();
+      Alert.alert("Backup restored", "Your data is back.");
+    } catch (e: any) {
+      Alert.alert("Restore failed", `${e.message || "Something went wrong."}\n\nNothing on this phone was changed.`);
     }
   };
 
