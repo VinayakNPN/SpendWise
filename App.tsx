@@ -3,9 +3,9 @@ import { Button, Text, View } from "react-native";
 import { NavigationContainer, NavigationContainerRef } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { AnekLatin_500Medium } from "@expo-google-fonts/anek-latin/500Medium";
 import { AnekLatin_600SemiBold } from "@expo-google-fonts/anek-latin/600SemiBold";
@@ -13,12 +13,14 @@ import { AnekLatin_700Bold } from "@expo-google-fonts/anek-latin/700Bold";
 import { AnekLatin_800ExtraBold } from "@expo-google-fonts/anek-latin/800ExtraBold";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { RecurringPaymentsScreen } from "./src/screens/RecurringPaymentsScreen";
 import { DebtScreen } from "./src/screens/DebtScreen";
-import { ActivityScreen } from "./src/screens/ActivityScreen";
+import { ActivityScreen } from "./src/screens/daily/ActivityScreen";
+import { AddScreen } from "./src/screens/daily/AddScreen";
+import { MathsScreen } from "./src/screens/daily/MathsScreen";
+import { PlanScreen } from "./src/screens/daily/PlanScreen";
+import { TodayScreen } from "./src/screens/daily/TodayScreen";
 import { PFScreen } from "./src/screens/PFScreen";
-import { TransactionDetailScreen } from "./src/screens/TransactionDetailScreen";
 import { InsightsScreen } from "./src/screens/InsightsScreen";
 import { AddInvestmentScreen } from "./src/screens/invest/AddInvestmentScreen";
 import { HoldingScreen } from "./src/screens/invest/HoldingScreen";
@@ -39,95 +41,57 @@ import { initDatabase } from "./src/services/database";
 import { handleSharedIntent } from "./src/services/shareIntentHandler";
 import { BiometricWrapper } from "./src/components/BiometricWrapper";
 import { ReminderSync } from "./src/components/ReminderSync";
-import { AppPrivacyToggle } from "./src/components/AppPrivacyToggle";
+import { SnackbarProvider } from "./src/ui/Snackbar";
+import { TabBar } from "./src/ui/TabBar";
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 
 // ─── Navigators ───────────────────────────────────────────────────────────────
 
 const Tab = createBottomTabNavigator();
-const DashboardStack = createNativeStackNavigator();
-const InsightsStack = createNativeStackNavigator();
-const SettingsStack = createNativeStackNavigator();
-const ActivityStack = createNativeStackNavigator();
-const InvestStack = createNativeStackNavigator();
-const QueueStack = createNativeStackNavigator();
+const Stack = createNativeStackNavigator();
 
 const queryClient = new QueryClient();
 
-// ─── Stack Navigators ─────────────────────────────────────────────────────────
+const Tabs = () => (
+  <Tab.Navigator tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <Tab.Screen name="Today" component={TodayScreen} />
+    <Tab.Screen name="Insights" component={InsightsScreen} />
+    <Tab.Screen name="Plan" component={PlanScreen} />
+    <Tab.Screen name="Invest" component={InvestScreen} />
+  </Tab.Navigator>
+);
 
-function DashboardStackNavigator() {
-  return (
-    <DashboardStack.Navigator screenOptions={{ headerShown: false }}>
-      <DashboardStack.Screen name="DashboardHome" component={DashboardScreen} />
-      <DashboardStack.Screen name="RecurringPayments" component={RecurringPaymentsScreen} />
-      <DashboardStack.Screen name="Reports" component={ReportsScreen} />
-      <DashboardStack.Screen name="ReceiptReview" component={ReceiptReviewScreen} />
-    </DashboardStack.Navigator>
-  );
-}
-
-function InsightsStackNavigator() {
-  return (
-    <InsightsStack.Navigator screenOptions={{ headerShown: false }}>
-      <InsightsStack.Screen name="InsightsHome" component={InsightsScreen} />
-      <InsightsStack.Screen name="Goals" component={GoalPlannerScreen} />
-    </InsightsStack.Navigator>
-  );
-}
-
-function InvestStackNavigator() {
-  return (
-    <InvestStack.Navigator screenOptions={{ headerShown: false }}>
-      <InvestStack.Screen name="InvestHome" component={InvestScreen} />
-      <InvestStack.Screen name="AddInvestment" component={AddInvestmentScreen} />
-      <InvestStack.Screen name="Holding" component={HoldingScreen} />
-      <InvestStack.Screen name="UpdateValues" component={UpdateValuesScreen} />
-      <InvestStack.Screen name="NetWorthBreakdown" component={NetWorthBreakdownScreen} />
-    </InvestStack.Navigator>
-  );
-}
-
-function ActivityStackNavigator() {
-  return (
-    <ActivityStack.Navigator screenOptions={{ headerShown: false }}>
-      <ActivityStack.Screen name="ActivityHome" component={ActivityScreen} />
-      <ActivityStack.Screen name="TransactionDetail" component={TransactionDetailScreen} />
-      <ActivityStack.Screen name="ReceiptReview" component={ReceiptReviewScreen} />
-    </ActivityStack.Navigator>
-  );
-}
-
-function SettingsStackNavigator() {
-  return (
-    <SettingsStack.Navigator screenOptions={{ headerShown: false }}>
-      <SettingsStack.Screen name="SettingsHome" component={SettingsScreen} />
-      <SettingsStack.Screen name="Accounts" component={AccountsScreen} />
-      <SettingsStack.Screen name="Reconcile" component={ReconcileScreen} />
-      <SettingsStack.Screen name="Debt" component={DebtScreen} />
-      <SettingsStack.Screen name="PF" component={PFScreen} />
-    </SettingsStack.Navigator>
-  );
-}
-
-/**
- * Payment Queue stack — the entry point for shared receipts.
- * When the app is opened via a share intent we navigate here directly.
- */
-function QueueStackNavigator() {
-  return (
-    <QueueStack.Navigator screenOptions={{ headerShown: false }}>
-      <QueueStack.Screen name="PaymentQueueHome" component={PaymentQueueScreen} />
-      <QueueStack.Screen name="ReceiptQueueReview" component={ReceiptQueueReviewScreen} />
-    </QueueStack.Navigator>
-  );
-}
+/** Everything that is not a tab opens over the tabs, so Back always returns to where it was opened from. */
+const RootStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="Tabs" component={Tabs} />
+    {/* The sheet draws its own rise, so the screen below stays visible behind it */}
+    <Stack.Screen name="Add" component={AddScreen} options={{ presentation: "transparentModal", animation: "none" }} />
+    <Stack.Screen name="Maths" component={MathsScreen} />
+    <Stack.Screen name="Activity" component={ActivityScreen} />
+    <Stack.Screen name="Receipts" component={PaymentQueueScreen} />
+    <Stack.Screen name="ReceiptQueueReview" component={ReceiptQueueReviewScreen} />
+    <Stack.Screen name="ReceiptReview" component={ReceiptReviewScreen} />
+    <Stack.Screen name="RecurringPayments" component={RecurringPaymentsScreen} />
+    <Stack.Screen name="Reports" component={ReportsScreen} />
+    <Stack.Screen name="Goals" component={GoalPlannerScreen} />
+    <Stack.Screen name="AddInvestment" component={AddInvestmentScreen} />
+    <Stack.Screen name="Holding" component={HoldingScreen} />
+    <Stack.Screen name="UpdateValues" component={UpdateValuesScreen} />
+    <Stack.Screen name="NetWorthBreakdown" component={NetWorthBreakdownScreen} />
+    <Stack.Screen name="Settings" component={SettingsScreen} />
+    <Stack.Screen name="Accounts" component={AccountsScreen} />
+    <Stack.Screen name="Reconcile" component={ReconcileScreen} />
+    <Stack.Screen name="Debt" component={DebtScreen} />
+    <Stack.Screen name="PF" component={PFScreen} />
+  </Stack.Navigator>
+);
 
 // ─── Share Intent Hook ────────────────────────────────────────────────────────
 
 /**
  * Detects incoming Android share intents (ACTION_SEND with image data) and
- * routes the app to the Payment Queue screen with the shared image pre-loaded.
+ * opens the shared image for review, with the list of receipts behind it.
  *
  * Works for both cold-start (app was closed) and warm-start (app in background)
  * scenarios by listening to AppState changes as well as the initial intent.
@@ -151,13 +115,8 @@ function useShareIntentHandler(navigationRef: React.RefObject<NavigationContaine
         const tryNav = () => {
           const nav = navigationRef.current;
           if (nav && nav.isReady()) {
-            (nav as any).navigate('Queue');
-            setTimeout(() => {
-              (nav as any).navigate('Queue', {
-                screen: 'ReceiptQueueReview',
-                params: { queueItemId },
-              });
-            }, 200);
+            nav.navigate('Receipts');
+            nav.navigate('ReceiptQueueReview', { queueItemId });
           } else if (attempts < 10) {
             attempts++;
             setTimeout(tryNav, 250);
@@ -186,69 +145,19 @@ function useShareIntentHandler(navigationRef: React.RefObject<NavigationContaine
 // ─── AppContent ───────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { colors, navTheme, isDark } = useTheme();
+  const { navTheme, isDark } = useTheme();
   const navigationRef = useRef<NavigationContainerRef<any> | null>(null);
 
   useShareIntentHandler(navigationRef);
 
   return (
-    <NavigationContainer theme={navTheme} ref={navigationRef}>
+    <SnackbarProvider>
       <StatusBar style={isDark ? "light" : "dark"} />
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarHideOnKeyboard: true,
-          tabBarStyle: {
-            backgroundColor: colors.tabBarBackground,
-            borderTopColor: colors.tabBarBorder,
-            minHeight: 62,
-          },
-          tabBarActiveTintColor: colors.tabBarActive,
-          tabBarInactiveTintColor: colors.tabBarInactive,
-          tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
-        }}
-      >
-        <Tab.Screen
-          name="Home"
-          component={DashboardStackNavigator}
-          options={{ tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} /> }}
-        />
-        <Tab.Screen
-          name="Activity"
-          component={ActivityStackNavigator}
-          options={{ tabBarIcon: ({ color, size }) => <Feather name="list" size={size} color={color} /> }}
-        />
-        <Tab.Screen
-          name="Queue"
-          component={QueueStackNavigator}
-          options={{
-            tabBarLabel: "Receipts",
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="receipt-text-outline" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Insights"
-          component={InsightsStackNavigator}
-          options={{
-            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="chart-bar" size={size} color={color} />,
-          }}
-        />
-        <Tab.Screen
-          name="Invest"
-          component={InvestStackNavigator}
-          options={{ tabBarIcon: ({ color, size }) => <Feather name="trending-up" size={size} color={color} /> }}
-        />
-        <Tab.Screen
-          name="Settings"
-          component={SettingsStackNavigator}
-          options={{ tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} /> }}
-        />
-      </Tab.Navigator>
-      <AppPrivacyToggle />
-      <ReminderSync />
-    </NavigationContainer>
+      <NavigationContainer theme={navTheme} ref={navigationRef}>
+        <RootStack />
+        <ReminderSync />
+      </NavigationContainer>
+    </SnackbarProvider>
   );
 }
 
@@ -286,18 +195,20 @@ export default function App() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SafeAreaProvider>
-        <AppStoreProvider>
-          <ThemeProvider>
-            <BiometricWrapper>
-              <ShareIntentProvider options={{ debug: false, resetOnBackground: true }}>
-                <AppContent />
-              </ShareIntentProvider>
-            </BiometricWrapper>
-          </ThemeProvider>
-        </AppStoreProvider>
-      </SafeAreaProvider>
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider>
+          <AppStoreProvider>
+            <ThemeProvider>
+              <BiometricWrapper>
+                <ShareIntentProvider options={{ debug: false, resetOnBackground: true }}>
+                  <AppContent />
+                </ShareIntentProvider>
+              </BiometricWrapper>
+            </ThemeProvider>
+          </AppStoreProvider>
+        </SafeAreaProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }

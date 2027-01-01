@@ -31,30 +31,30 @@ export const UpdateValuesScreen = () => {
     <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
         <View style={{ flexShrink: 1 }}>
-          <T weight={600} color={palette.onHeader}>Together</T>
-          <T weight={600} color={palette.onHeader}>{gainText(total, formatMoney)}</T>
+          <T weight={600} color={palette.onLeaf}>Together</T>
+          <T weight={600} color={palette.onLeaf}>{gainText(total, formatMoney)}</T>
         </View>
-        <T size={40} weight={800} color={palette.onHeader} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>{formatMoney(total.value)}</T>
+        <T size={48} weight={800} color={palette.onLeaf} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>{formatMoney(total.value)}</T>
       </View>
       <Button kind="marigold" label={`Save for ${dayAndMonth(new Date())}`} disabled={changed.length === 0 || isPending} onPress={() => saveValues(changed, { onSuccess: () => navigation.goBack() })} />
     </>
   );
 
   return (
-    <Screen footer={footer} footerOnGreen>
+    <Screen footer={footer} footerTone="leaf">
       <IconButton icon="x" label="Close" onPress={() => navigation.goBack()} />
-      <T size={32} weight={800}>What are they worth today?</T>
+      <T size={30} weight={700}>What are they worth today?</T>
       <T color={palette.muted} style={{ marginTop: 8, marginBottom: 10 }}>Copy the current value from Groww, Zerodha or your app. Once a month is enough.</T>
       {rows.map(({ investment, entered, value, invested, isKnown, valuedOn }) => (
         <View key={investment.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderBottomWidth: 1, borderBottomColor: palette.line }}>
           <View style={{ flex: 1 }}>
-            <T size={18} weight={700}>{investment.name}</T>
-            <T size={15} weight={600} color={!isKnown ? palette.muted : value < invested ? palette.down : palette.up}>
+            <T size={18} weight={600}>{investment.name}</T>
+            <T size={14} weight={600} color={!isKnown ? palette.muted : value < invested ? palette.down : palette.up}>
               {isKnown ? `${gainText({ value, invested }, formatMoney)} on ${formatMoney(invested)}` : `You put in ${formatMoney(invested)}`}
             </T>
             {valuedOn && !entered && <T size={14} color={palette.muted}>Last updated {dayAndMonth(valuedOn)}</T>}
           </View>
-          <T size={22} weight={800}>₹</T>
+          <T size={22} weight={700}>₹</T>
           <TextInput
             accessibilityLabel={`Worth of ${investment.name} today, in rupees`}
             keyboardType="number-pad"
@@ -62,7 +62,7 @@ export const UpdateValuesScreen = () => {
             placeholder={groupDigits(String(Math.round(value)))}
             placeholderTextColor={palette.muted}
             onChangeText={(text) => setTyped((current) => ({ ...current, [investment.id]: groupDigits(text) }))}
-            style={{ width: 120, minHeight: 56, padding: 0, textAlign: 'right', color: palette.text, fontFamily: 'AnekLatin_800ExtraBold', fontSize: 22, borderBottomWidth: 2, borderBottomColor: palette.rule }}
+            style={{ width: 120, minHeight: 56, padding: 0, textAlign: 'right', color: palette.text, fontFamily: 'AnekLatin_600SemiBold', fontSize: 22, borderBottomWidth: 2, borderBottomColor: palette.rule }}
           />
         </View>
       ))}

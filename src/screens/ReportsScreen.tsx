@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../state/ThemeContext';
 import { useAppStore } from '../state/AppStore';
 import { useExpensesQuery, useIncomesQuery } from '../state/queries';
 import { monthlySpend, monthlyExtraIncome, categorySpend, formatMoney } from '../utils/finance';
+import { IconButton } from '../ui';
 import type { ThemeColors } from '../utils/theme';
 import { Spacing, FontSize, Radius } from '../utils/theme';
 
@@ -37,6 +39,7 @@ const createStyles = (c: ThemeColors) => StyleSheet.create({
 });
 
 export const ReportsScreen = () => {
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -63,6 +66,7 @@ export const ReportsScreen = () => {
       style={styles.root} 
       contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 14) }]}
     >
+      <IconButton icon="arrow-left" label="Back" onPress={() => navigation.goBack()} />
       <Text style={styles.title}>Reports</Text>
 
       {/* Income vs Expense */}

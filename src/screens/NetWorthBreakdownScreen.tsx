@@ -82,7 +82,7 @@ export const NetWorthBreakdownScreen = () => {
         <Text style={styles.sectionTitle}>ASSETS (+)</Text>
         
         {/* Bank Accounts */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Settings", { screen: "Accounts" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Accounts")}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Bank Accounts</Text>
@@ -93,7 +93,7 @@ export const NetWorthBreakdownScreen = () => {
         </PressableScale>
 
         {/* Cash & Wallets */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Settings", { screen: "Accounts" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Accounts")}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Cash & Wallets</Text>
@@ -104,7 +104,7 @@ export const NetWorthBreakdownScreen = () => {
         </PressableScale>
 
         {/* Investments */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Invest")}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Tabs", { screen: "Invest" })}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Investments</Text>
@@ -115,7 +115,7 @@ export const NetWorthBreakdownScreen = () => {
         </PressableScale>
 
         {/* Provident Fund */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Settings", { screen: "PF" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("PF")}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Provident Fund (PF)</Text>
@@ -127,7 +127,7 @@ export const NetWorthBreakdownScreen = () => {
 
         {/* Savings held in goals without a linked account */}
         {goalSavings > 0 && (
-          <PressableScale style={styles.card} onPress={() => navigation.navigate("Insights", { screen: "Goals" })}>
+          <PressableScale style={styles.card} onPress={() => navigation.navigate("Goals")}>
             <View style={styles.row}>
               <View>
                 <Text style={styles.name}>Saved in Goals</Text>
@@ -145,7 +145,7 @@ export const NetWorthBreakdownScreen = () => {
 
         <Text style={styles.sectionTitle}>LIABILITIES (-)</Text>
         
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Settings", { screen: "Debt" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Debt")}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Loans & Debts</Text>
@@ -156,7 +156,7 @@ export const NetWorthBreakdownScreen = () => {
         </PressableScale>
 
         {/* Goal Debts (Implicit) */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Insights", { screen: "Goals" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Goals")}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Debt Goals</Text>

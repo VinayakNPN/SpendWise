@@ -141,12 +141,12 @@ export const AddInvestmentScreen = () => {
   const footer = (
     <>
       {problem ? (
-        <T color={palette.onHeader} accessibilityLiveRegion="polite">{showProblem ? problem : NOTES[kind]}</T>
+        <T color={palette.onLeaf} accessibilityLiveRegion="polite">{showProblem ? problem : NOTES[kind]}</T>
       ) : (
         <View>
-          <T size={18} weight={600} color={palette.onHeader}>{title}</T>
-          <T size={48} weight={800} color={palette.onHeader} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(amount)}</T>
-          <T color={palette.onHeader}>{note}</T>
+          <T size={18} weight={600} color={palette.onLeaf}>{title}</T>
+          <T size={48} weight={800} color={palette.onLeaf} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(amount)}</T>
+          <T color={palette.onLeaf}>{note}</T>
         </View>
       )}
       <Button kind="marigold" label="Save" disabled={isPending} onPress={save} />
@@ -154,9 +154,9 @@ export const AddInvestmentScreen = () => {
   );
 
   return (
-    <Screen footer={footer} footerOnGreen>
+    <Screen footer={footer} footerTone="leaf">
       <IconButton icon="x" label="Close" onPress={() => navigation.goBack()} />
-      <T size={32} weight={800}>Add an investment</T>
+      <T size={30} weight={700}>Add an investment</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, marginBottom: 8 }}>
         {KINDS.map((option) => <Chip key={option.kind} label={option.label} selected={kind === option.kind} onPress={() => chooseKind(option.kind)} />)}
       </View>

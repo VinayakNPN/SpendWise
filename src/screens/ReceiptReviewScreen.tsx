@@ -76,7 +76,7 @@ export const ReceiptReviewScreen = () => {
           if (navigation.canGoBack()) {
             navigation.goBack();
           } else {
-            navigation.navigate("DashboardHome");
+            navigation.navigate("Tabs");
           }
         }}>
           <Feather name="arrow-left" size={24} color={colors.text} />
@@ -86,7 +86,7 @@ export const ReceiptReviewScreen = () => {
 
       <View style={styles.card}>
         <View style={styles.confidenceRow}>
-          <Text style={styles.confidenceLabel}>AI Parse Confidence</Text>
+          <Text style={styles.confidenceLabel}>How sure we are of this reading</Text>
           <Text style={styles.confidenceVal}>{tx.confidence ? `${tx.confidence}%` : 'N/A'}</Text>
         </View>
 
@@ -118,7 +118,7 @@ export const ReceiptReviewScreen = () => {
           if (navigation.canGoBack()) {
             navigation.goBack();
           } else {
-            navigation.navigate("DashboardHome");
+            navigation.navigate("Tabs");
           }
         }}>
           <Text style={styles.btnCancelText}>Cancel</Text>

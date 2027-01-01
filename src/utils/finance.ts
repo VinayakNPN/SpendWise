@@ -122,49 +122,6 @@ export const categorySpend = (expenses: Expense[], paycheckDate: number = 1) => 
   return map;
 };
 
-export const budgetSignals = (expenses: Expense[], budget: BudgetState) => {
-  const pd = budget.paycheckDate || 1;
-  const monthSpent = monthlySpend(expenses, pd);
-  
-  const effectiveLimit = budget.monthlyLimit || budget.monthlyIncome || 0;
-  
-  const ratio = effectiveLimit ? monthSpent / effectiveLimit : 0;
-  
-  const { start, end } = getCurrentBudgetCycle(pd);
-  const now = new Date();
-  
-  const daysLeft = Math.max(0, differenceInCalendarDays(end, now));
-  const dayOfCycle = Math.max(1, differenceInCalendarDays(now, start) + 1);
-  const totalDays = differenceInCalendarDays(end, start) + 1;
-  
-  const perDay = monthSpent / dayOfCycle;
-  const idealPerDay = effectiveLimit / totalDays;
-  const budgetLeft = Math.max(0, effectiveLimit - monthSpent);
-  const safeToSpendToday = Math.max(0, Math.min(budgetLeft, (daysLeft > 0 ? budgetLeft / daysLeft : budgetLeft)));
-  const paceRatio = idealPerDay ? perDay / idealPerDay : 0;
-  const projected = perDay * totalDays;
-  const projectedOvershoot = Math.max(0, projected - effectiveLimit);
-  return { monthSpent, ratio, daysLeft, perDay, idealPerDay, safeToSpendToday, budgetLeft, paceRatio, projected, projectedOvershoot };
-};
-
-export const categoryStatus = (spent: number, limit: number) => {
-  if (!limit) return { ratio: 0, badge: "No limit", tone: "#C3CBC8", bar: "#B5BEBA" };
-  const ratio = spent / limit;
-  if (ratio >= 1) return { ratio, badge: "🔴 Over", tone: "#A23D3D", bar: "#E05555" };
-  if (ratio >= 0.9) return { ratio, badge: "🟠 90%", tone: "#A05C22", bar: "#F59E0B" };
-  if (ratio >= 0.7) return { ratio, badge: "🟡 70%", tone: "#7B6B24", bar: "#EAB308" };
-  return { ratio, badge: "Healthy", tone: "#2E6A5A", bar: "#2D8A73" };
-};
-
-export const topThreeCategories = (expenses: Expense[], paycheckDate: number = 1) => {
-  const split = categorySpend(expenses, paycheckDate);
-  const total = Object.values(split).reduce((a, b) => a + b, 0);
-  return Object.entries(split)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([name, value]) => ({ name, value, pct: total ? Math.round((value / total) * 100) : 0 }));
-};
-
 /** Days in a row without spending, up to 30. Days before the first entry don't count: nobody was logging yet. */
 export const currentNoSpendStreak = (expenses: Expense[]) => {
   const spendDays = new Set(expenses.filter(isSpend).map((e) => localDayKey(e.date)));

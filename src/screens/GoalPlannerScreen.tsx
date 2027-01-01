@@ -9,6 +9,7 @@ import { monthlySpend, formatInputMoney, parseInputMoney, calculateGoalProgress 
 import { useFinance } from "../utils/useFinance";
 import { PressableScale } from "../components/PressableScale";
 import { useTheme } from "../state/ThemeContext";
+import { IconButton } from "../ui";
 import type { ThemeColors } from "../utils/theme";
 import { Spacing, FontSize, Radius } from "../utils/theme";
 import { addMonths, format } from "date-fns";
@@ -141,6 +142,7 @@ export const GoalPlannerScreen = () => {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 50) }]}>
+      <IconButton icon="arrow-left" label="Back" onPress={() => navigation.goBack()} />
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Goal Planner</Text>
@@ -205,7 +207,7 @@ export const GoalPlannerScreen = () => {
               {!goal.isDebt && (
                 <PressableScale
                   style={styles.sipBtn}
-                  onPress={() => navigation.navigate("Invest", { screen: "AddInvestment", initial: false, params: { kind: "FUND", name: goal.title } })}
+                  onPress={() => navigation.navigate("AddInvestment", { kind: "FUND", name: goal.title })}
                 >
                   <Text style={styles.sipBtnText}>Convert to SIP</Text>
                 </PressableScale>

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, BackHandler } from "react-native";
 import { MaterialCommunityIcons, Feather, Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { useAppStore } from "../state/AppStore";
 import { formatInputMoney, parseInputMoney } from "../utils/finance";
 import { useFinance } from "../utils/useFinance";
@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { shareBackup, pickAndRestoreBackup } from "../services/backup";
 import { useCategoriesQuery, useAddCategoryMutation, useUpdateCategoryMutation, useDeleteCategoryMutation, useIncomesQuery, useAddIncomeMutation, useDeleteIncomeMutation, useAccountsQuery, useAddAccountMutation, useDeleteAccountMutation, useUpdateAccountMutation } from "../state/queries";
 import { PressableScale } from "../components/PressableScale";
+import { IconButton } from "../ui";
 import { useTheme } from "../state/ThemeContext";
 import type { ThemeColors, ThemeMode } from "../utils/theme";
 import { Spacing, FontSize, Radius } from "../utils/theme";
@@ -108,9 +109,10 @@ export const SettingsScreen = () => {
   const [newIncRecurring, setNewIncRecurring] = useState(false);
 
   type Section = 'main' | 'money' | 'planning' | 'security' | 'data' | 'appearance';
-  const [activeSection, setActiveSection] = useState<Section>('main');
+  const [activeSection, setActiveSection] = useState<Section>((useRoute().params as { section?: Section } | undefined)?.section ?? 'main');
 
-  useEffect(() => {
+  // Only while this screen is on top, or Back would be swallowed on the screens opened from here
+  useFocusEffect(useCallback(() => {
     const backAction = () => {
       if (activeSection !== 'main') {
         setActiveSection('main');
@@ -125,7 +127,7 @@ export const SettingsScreen = () => {
     );
 
     return () => backHandler.remove();
-  }, [activeSection]);
+  }, [activeSection]));
 
   const totalIncome = budget.monthlyIncome || 0;
   const totalExtraIncome = incomes.reduce((sum, inc) => sum + inc.amount, 0);
@@ -219,6 +221,7 @@ export const SettingsScreen = () => {
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 14), paddingBottom: Math.max(insets.bottom, 50) }]} keyboardShouldPersistTaps="handled">
       {activeSection === 'main' && (
         <View>
+          <IconButton icon="arrow-left" label="Back" onPress={() => navigation.goBack()} />
           <Text style={styles.section}>PREFERENCES</Text>
           <Text style={styles.title}>Settings</Text>
 
@@ -396,7 +399,7 @@ export const SettingsScreen = () => {
             <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textTertiary} />
           </PressableScale>
           
-          <PressableScale onPress={() => navigation.navigate("DashboardHome", { screen: 'RecurringPayments' })} style={styles.prefRow}>
+          <PressableScale onPress={() => navigation.navigate("RecurringPayments")} style={styles.prefRow}>
             <Text style={styles.prefLabel}>Recurring Payments</Text>
             <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textTertiary} />
           </PressableScale>

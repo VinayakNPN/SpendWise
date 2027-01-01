@@ -41,8 +41,3 @@ export const syncReminders = (reminders: Reminder[], mayAsk: boolean): Promise<v
     .catch((error) => console.error('Could not schedule reminders:', error));
   return queue;
 };
-
-export const notifyNow = async (title: string, body: string) => {
-  if (!(await ensurePermission(false))) return;
-  await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null });
-};

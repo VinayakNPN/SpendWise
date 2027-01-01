@@ -178,7 +178,7 @@ export const AccountsScreen = () => {
             if (navigation.canGoBack()) {
               navigation.goBack();
             } else {
-              navigation.navigate("SettingsHome");
+              navigation.navigate("Settings");
             }
           }} style={styles.backBtn}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />

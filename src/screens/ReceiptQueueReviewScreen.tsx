@@ -280,7 +280,7 @@ export const ReceiptQueueReviewScreen = () => {
           Alert.alert(
             '✅ Payment Approved',
             `"${txName}" has been added to your transactions.`,
-            [{ text: 'OK', onPress: () => navigation.navigate('PaymentQueueHome') }],
+            [{ text: 'OK', onPress: () => navigation.navigate('Receipts') }],
           );
         },
       },
