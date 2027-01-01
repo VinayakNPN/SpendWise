@@ -37,7 +37,7 @@ export const InvestScreen = () => {
     const sip = kind === 'FUND' && terms.amount > 0 ? `${formatMoney(terms.amount)} on the ${ordinal(terms.day)}` : null;
     if (!valuedOn) return { detail: sip ?? 'Value not added yet', note: 'Add its worth' };
     return {
-      detail: [sip, `worth on ${dayAndMonth(valuedOn)}`].filter(Boolean).join(', '),
+      detail: sip ? `${sip}, worth on ${dayAndMonth(valuedOn)}` : `Worth on ${dayAndMonth(valuedOn)}`,
       note: gainText(valuation, formatMoney),
       noteColor: valuation.value < valuation.invested ? palette.down : palette.up,
     };

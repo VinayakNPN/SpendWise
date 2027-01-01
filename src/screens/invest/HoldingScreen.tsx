@@ -89,7 +89,7 @@ const SipEditor = ({ investment }: { investment: Investment }) => {
 
   const message = () => {
     if (isPaused) return { title: 'This SIP is paused', body: 'Nothing is logged until you resume it.' };
-    if (isChanged) return { title: `From ${dayAndMonth(startsOn)}: ${formatMoney(amount)} on the ${ordinal(day)}`, body: loggedCount > 0 ? `The ${loggedCount} already logged here stay as they were.` : 'Nothing has been logged yet.' };
+    if (isChanged) return { title: `From ${dayAndMonth(startsOn)}: ${formatMoney(amount)} on the ${ordinal(day)}`, body: loggedCount > 0 ? `${loggedCount === 1 ? 'The instalment already logged stays as it was' : `The ${loggedCount} instalments already logged stay as they were`}.` : 'Nothing has been logged yet.' };
     if (!upcoming) return { title: 'This SIP has ended', body: 'Change the amount or date to start it again.' };
     return { title: `Next: ${formatMoney(upcoming.amount)} on ${dayAndMonth(upcoming.date)}`, body: 'We log it for you on the day.' };
   };
