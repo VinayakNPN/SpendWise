@@ -304,7 +304,7 @@ export const DashboardScreen = () => {
       
       <FadeInView delay={60}>
         <View style={[styles.card, styles.forecast]}>
-        <Text style={styles.forecastTitle}>↗ AI Forecast</Text>
+        <Text style={styles.forecastTitle}>↗ Projection</Text>
         <Text style={styles.forecastBody}>
           {stats.projectedOvershoot > 0
             ? `At this rate, you will overshoot by ${formatMoney(stats.projectedOvershoot)}`
@@ -313,8 +313,8 @@ export const DashboardScreen = () => {
         {stats.projectedOvershoot > 0 && (
           <Text style={styles.forecastSub}>Reduce spending by about {formatMoney(Math.max(50, stats.projectedOvershoot / Math.max(1, stats.daysLeft || 1)))} / day to recover.</Text>
         )}
-        <PressableScale style={styles.fixBtn} onPress={() => navigation.navigate("Advisor")}>
-          <Text style={styles.fixText}>Fix my spending</Text>
+        <PressableScale style={styles.fixBtn} onPress={() => navigation.navigate("Insights")}>
+          <Text style={styles.fixText}>See where it went</Text>
         </PressableScale>
         </View>
       </FadeInView>

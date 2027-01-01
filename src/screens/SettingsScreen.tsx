@@ -283,6 +283,10 @@ export const SettingsScreen = () => {
             </PressableScale>
           </View>
           <View style={[styles.prefRow, { marginTop: 20 }]}>
+            <Text style={styles.prefLabel}>Evening reminder to log</Text>
+            <Switch value={preferences.dailyReminder} onValueChange={(value) => setPreferences({ ...preferences, dailyReminder: value })} trackColor={{ false: colors.switchTrackOff, true: colors.switchTrackOn }} thumbColor={colors.switchThumb} />
+          </View>
+          <View style={styles.prefRow}>
             <Text style={styles.prefLabel}>Compact mode</Text>
             <Switch value={preferences.compactMode} onValueChange={(value) => setPreferences({ ...preferences, compactMode: value })} trackColor={{ false: colors.switchTrackOff, true: colors.switchTrackOn }} thumbColor={colors.switchThumb} />
           </View>

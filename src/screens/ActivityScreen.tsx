@@ -6,7 +6,7 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence } from 'react-native-reanimated';
 import { useAppStore } from "../state/AppStore";
 import { useExpensesQuery, useAddExpenseMutation, useUpdateExpenseMutation, useDeleteExpenseMutation, useCategoriesQuery, useAccountsQuery } from "../state/queries";
-import { schedulePushNotification } from "../services/notifications";
+import { notifyNow } from "../services/notifications";
 import { budgetSignals, formatInputMoney, parseInputMoney } from "../utils/finance";
 import { useFinance } from "../utils/useFinance";
 import { PressableScale } from "../components/PressableScale";
@@ -180,11 +180,11 @@ export const ActivityScreen = () => {
       const prevRatio = (expenses.length > 1) ? budgetSignals(expenses.slice(1), budget).ratio : 0;
 
       if (stats.ratio >= 1 && prevRatio < 1) {
-        schedulePushNotification("Budget Exceeded!", "You have spent 100% of your monthly budget. Stop spending!");
+        notifyNow("Your budget is used up", "You have spent all of this month's budget.");
       } else if (stats.ratio >= 0.9 && prevRatio < 0.9) {
-        schedulePushNotification("Budget Alert (90%)", "You have reached 90% of your monthly limit. Be careful!");
+        notifyNow("90% of your budget is used", "Open the app to see what is left.");
       } else if (stats.ratio >= 0.7 && prevRatio < 0.7) {
-        schedulePushNotification("Budget Warning (70%)", "You have reached 70% of your monthly limit.");
+        notifyNow("70% of your budget is used", "Open the app to see what is left.");
       }
     }
   }, [expenses.length, budget]);

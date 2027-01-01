@@ -53,9 +53,18 @@ export type Investment = {
   notes?: string;
   goal_linked?: string;
   // Portfolio tracking (actual holdings)
-  current_value?: number;
-  invested_amount?: number;
+  /** What it was worth on `value_date`, as entered by the user. */
+  current_value?: number | null;
+  value_date?: string | null;
+  /** Put in before tracking started (funds), or the full amount (FD, shares). */
+  invested_amount?: number | null;
+  sip_changes?: SipChange[];
 };
+
+/** `month` is the first month a change applies to. An amount of 0 means paused. */
+export type SipChange =
+  | { type: 'TERMS'; month: string; monthly_amount: number; sip_day: number }
+  | { type: 'SKIP'; month: string };
 
 export type GoalCategory = "Needs" | "Wants" | "Urgent";
 export type GoalPriority = "Low" | "Medium" | "High";
@@ -164,20 +173,6 @@ export type BudgetState = {
   paycheckDate?: number; // 1-31
   monthlyLimit: number; // Will be deprecated in favor of sum(categories) + extra incomes, but kept for legacy compat during transition
   categoryLimits: Partial<Record<string, number>>; // Keyed by category ID now
-};
-
-export type ChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  createdAt: string;
-};
-
-export type ChatSession = {
-  id: string;
-  title: string;
-  messages: ChatMessage[];
-  createdAt: string;
 };
 
 export type ThemeMode = "light" | "dark" | "system";

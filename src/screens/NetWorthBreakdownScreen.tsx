@@ -127,7 +127,7 @@ export const NetWorthBreakdownScreen = () => {
 
         {/* Savings held in goals without a linked account */}
         {goalSavings > 0 && (
-          <PressableScale style={styles.card} onPress={() => navigation.navigate("Advisor", { screen: "Goals" })}>
+          <PressableScale style={styles.card} onPress={() => navigation.navigate("Insights", { screen: "Goals" })}>
             <View style={styles.row}>
               <View>
                 <Text style={styles.name}>Saved in Goals</Text>
@@ -156,7 +156,7 @@ export const NetWorthBreakdownScreen = () => {
         </PressableScale>
 
         {/* Goal Debts (Implicit) */}
-        <PressableScale style={styles.card} onPress={() => navigation.navigate("Advisor", { screen: "Goals" })}>
+        <PressableScale style={styles.card} onPress={() => navigation.navigate("Insights", { screen: "Goals" })}>
           <View style={styles.row}>
             <View>
               <Text style={styles.name}>Debt Goals</Text>

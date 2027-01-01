@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import {
   getAllExpenses, addExpense as dbAddExpense, deleteExpense as dbDeleteExpense, updateExpense as dbUpdateExpense, undeleteExpense as dbUndeleteExpense,
-  getInvestments, addInvestment as dbAddInvestment, deleteInvestment as dbDeleteInvestment, updateInvestment as dbUpdateInvestment,
+  getInvestments, addInvestment as dbAddInvestment, deleteInvestment as dbDeleteInvestment, updateInvestment as dbUpdateInvestment, saveInvestmentValues, changeSip, setSipSkipped,
   getGoals, addGoal as dbAddGoal, deleteGoal as dbDeleteGoal, updateGoal as dbUpdateGoal, addGoalContribution as dbAddGoalContribution, getGoalContributions as dbGetGoalContributions,
   getCategories, addCategory as dbAddCategory, deleteCategory as dbDeleteCategory, updateCategory as dbUpdateCategory,
   getIncomes, addIncome as dbAddIncome, deleteIncome as dbDeleteIncome, updateIncome as dbUpdateIncome,
@@ -92,14 +92,25 @@ export const useAddInvestmentMutation = () => {
   });
 };
 
-export const useUpdateInvestmentMutation = () => {
+const useInvestmentWrite = <T,>(write: (input: T) => void) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Investment> }) => dbUpdateInvestment(id, patch),
+    mutationFn: async (input: T) => write(input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['investments'] }),
-    onError: (error: any) => Alert.alert('Database Error', `Failed to update investment: ${error.message}`),
+    onError: (error: any) => Alert.alert('Not saved', error.message),
   });
 };
+
+export const useUpdateInvestmentMutation = () =>
+  useInvestmentWrite(({ id, patch }: { id: string; patch: Partial<Investment> }) => dbUpdateInvestment(id, patch));
+
+export const useSaveInvestmentValuesMutation = () => useInvestmentWrite(saveInvestmentValues);
+
+export const useChangeSipMutation = () =>
+  useInvestmentWrite(({ id, month, amount, day }: { id: string; month: string; amount: number; day: number }) => changeSip(id, month, amount, day));
+
+export const useSkipSipMutation = () =>
+  useInvestmentWrite(({ id, month, skipped }: { id: string; month: string; skipped: boolean }) => setSipSkipped(id, month, skipped));
 
 export const useDeleteInvestmentMutation = () => {
   const queryClient = useQueryClient();

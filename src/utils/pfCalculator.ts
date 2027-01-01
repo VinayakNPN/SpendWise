@@ -1,53 +1,56 @@
 import type { PFContribution, UserPreferences } from '../state/types';
-import { differenceInMonths } from 'date-fns';
 import { dayInMonth, localMonthKey } from './dates';
 
-export const computeDynamicPFBalance = (pfConfig: UserPreferences['pfConfig']) => {
-  if (!pfConfig) return { currentBalance: 0, initialBalance: 0, totalContributions: 0, history: [] };
+/** EPF interest by financial year start. The rate is declared once a year, so later years use the newest one. */
+const EPF_RATES: Record<number, number> = { 2023: 8.25, 2024: 8.25, 2025: 8.25 };
+const PF_ANNUAL_INTEREST_RATE = EPF_RATES[Math.max(...Object.keys(EPF_RATES).map(Number))];
+
+const financialYear = (date: Date) => date.getFullYear() - (date.getMonth() < 3 ? 1 : 0);
+
+export const epfRate = (date: Date = new Date()) => {
+  const declared = EPF_RATES[financialYear(date)];
+  return { rate: declared ?? PF_ANNUAL_INTEREST_RATE, isEstimate: declared === undefined };
+};
+
+/**
+ * PF balance today: what was there, a fixed amount each month, and interest. Interest is worked
+ * out on each month's opening balance and joins the balance at the end of March, as EPFO does it.
+ */
+export const computeDynamicPFBalance = (pfConfig: UserPreferences['pfConfig'], now: Date = new Date()) => {
+  if (!pfConfig) return { currentBalance: 0, initialBalance: 0, totalContributions: 0, interest: 0, history: [] };
 
   const { initialBalance, monthlyContribution, contributionDay, setupDate } = pfConfig;
   const start = new Date(setupDate);
-  const now = new Date();
-  
-  let monthsPassed = differenceInMonths(now, start);
-  
-  // If the current date's day is >= contributionDay, and we haven't already counted this month in differenceInMonths
-  // Let's do a more precise calculation:
-  // For each month since setupDate, check if we passed the contributionDay.
-  let currentBalance = initialBalance;
+  const history: { date: string; amount: number; type: 'INITIAL' | 'MONTHLY'; balance: number }[] = [
+    { date: start.toISOString(), amount: initialBalance, type: 'INITIAL', balance: initialBalance },
+  ];
+  let balance = initialBalance; // earns interest
+  let pendingInterest = 0;      // earned this financial year, not yet added to the balance
+  let interest = 0;
   let totalContributions = 0;
-  const history: { date: string; amount: number; type: 'INITIAL' | 'MONTHLY'; balance: number }[] = [];
+  let openingBalance = initialBalance;
 
-  history.push({
-    date: start.toISOString(),
-    amount: initialBalance,
-    type: 'INITIAL',
-    balance: currentBalance
-  });
+  for (let i = 1; ; i += 1) {
+    const monthStart = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    if (monthStart > now) break;
+    const earned = openingBalance * epfRate(new Date(monthStart.getTime() - 1)).rate / 1200;
+    interest += earned;
+    pendingInterest += earned;
+    if (monthStart.getMonth() === 3) {
+      balance += pendingInterest;
+      pendingInterest = 0;
+    }
+    openingBalance = balance;
 
-  // Iterate over months
-  let cursor = dayInMonth(start.getFullYear(), start.getMonth() + 1, contributionDay);
-  while (cursor <= now) {
-    currentBalance += monthlyContribution;
+    const contributedOn = dayInMonth(monthStart.getFullYear(), monthStart.getMonth(), contributionDay);
+    if (contributedOn > now) break;
+    balance += monthlyContribution;
     totalContributions += monthlyContribution;
-    history.push({
-      date: cursor.toISOString(),
-      amount: monthlyContribution,
-      type: 'MONTHLY',
-      balance: currentBalance
-    });
-    cursor = dayInMonth(cursor.getFullYear(), cursor.getMonth() + 1, contributionDay);
+    history.push({ date: contributedOn.toISOString(), amount: monthlyContribution, type: 'MONTHLY', balance: Math.round(balance + pendingInterest) });
   }
 
-  return {
-    currentBalance,
-    initialBalance,
-    totalContributions,
-    history: history.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), // Newest first
-  };
+  return { currentBalance: Math.round(balance + pendingInterest), initialBalance, totalContributions, interest: Math.round(interest), history: history.reverse() };
 };
-
-const PF_ANNUAL_INTEREST_RATE = 8.25; // Current EPF rate
 
 /**
  * Calculate total PF balance with compound interest

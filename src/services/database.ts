@@ -69,6 +69,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     updated_at: "TEXT",
     current_value: "REAL",
     invested_amount: "REAL",
+    value_date: "TEXT",
   },
   recurring_payments: {
     due_day: "INTEGER",
@@ -434,6 +435,23 @@ const runMigrations = () => {
       }
       db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 7, new Date().toISOString());
     }
+
+    // Migration 8: dated SIP changes, so a new amount or date never rewrites past instalments
+    if (!appliedVersions.includes(8)) {
+      db.execSync(`
+        CREATE TABLE IF NOT EXISTS sip_changes (
+          id TEXT PRIMARY KEY,
+          investment_id TEXT NOT NULL,
+          type TEXT NOT NULL,
+          month TEXT NOT NULL,
+          monthly_amount REAL,
+          sip_day INTEGER,
+          created_at TEXT NOT NULL
+        );
+      `);
+      db.execSync(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sip_change ON sip_changes(investment_id, type, month);`);
+      db.runSync(`INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, 8, new Date().toISOString());
+    }
 };
 
 import { Expense, Goal, Investment, Category, Income, Account, RecurringPayment, Debt, MerchantMapping, PFContribution, PaymentQueueItem } from '../state/types';
@@ -452,6 +470,7 @@ const BACKUP_TABLES: Record<string, string> = {
   pfContributions: 'pf_contributions',
   goalContributions: 'goal_contributions',
   debtPayments: 'debt_payments',
+  sipChanges: 'sip_changes',
 };
 
 const BACKUP_VERSION = 5;
@@ -481,6 +500,7 @@ const parseBackup = (json: string) => {
   if (!data || typeof data.schema_version !== 'number') throw new Error('This file is not a SpendWise backup.');
   if (data.schema_version > BACKUP_VERSION) throw new Error('This backup is from a newer version of the app. Update the app first.');
   if (data.schema_version < OLDEST_BACKUP_VERSION) throw new Error('This backup is too old to restore.');
+  if (data.schema_version === 4) data.sipChanges ??= []; // added in version 5
   for (const section of Object.keys(BACKUP_TABLES)) {
     if (!Array.isArray(data[section])) throw new Error(`The backup is incomplete: "${section}" is missing.`);
   }
@@ -704,18 +724,19 @@ export const addInvestment = (data: Omit<Investment, 'id'>) => {
   const id = uuidv4();
   const now = new Date().toISOString();
   db.runSync(
-    `INSERT INTO investments (id, name, type, monthly_amount, start_date, tenure_months, expected_return, compounding, step_up_enabled, step_up_rate, step_up_frequency, sip_day, notes, created_at, sync_status, current_value, invested_amount) 
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+    `INSERT INTO investments (id, name, type, monthly_amount, start_date, tenure_months, expected_return, compounding, step_up_enabled, step_up_rate, step_up_frequency, sip_day, notes, created_at, sync_status, current_value, value_date, invested_amount) 
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
     id, data.name, data.type, data.monthly_amount, data.startDate, data.tenureMonths, 
     data.expected_annual_return, data.compounding_frequency, data.step_up_enabled ? 1 : 0, 
     data.step_up_rate, data.step_up_frequency, data.sip_day, data.notes || null, now,
-    data.current_value || null, data.invested_amount || null
+    data.current_value ?? null, data.current_value != null ? data.value_date ?? now : null, data.invested_amount ?? null
   );
   return id;
 };
 
 export const getInvestments = (): Investment[] => {
   const rows = db.getAllSync<any>(`SELECT * FROM investments WHERE is_deleted = 0 ORDER BY created_at DESC`);
+  const changes = db.getAllSync<any>(`SELECT * FROM sip_changes ORDER BY month`);
   return rows.map((r: any) => ({
     id: r.id,
     name: r.name,
@@ -732,6 +753,8 @@ export const getInvestments = (): Investment[] => {
     notes: r.notes,
     current_value: r.current_value,
     invested_amount: r.invested_amount,
+    value_date: r.value_date,
+    sip_changes: changes.filter((change) => change.investment_id === r.id),
   }));
 };
 
@@ -751,6 +774,7 @@ export const updateInvestment = (id: string, data: Partial<Investment>) => {
     notes: 'notes',
     current_value: 'current_value',
     invested_amount: 'invested_amount',
+    value_date: 'value_date',
   };
 
   const sets: string[] = [];
@@ -777,6 +801,29 @@ export const updateInvestment = (id: string, data: Partial<Investment>) => {
 
 export const deleteInvestment = (id: string) => {
   db.runSync(`UPDATE investments SET is_deleted = 1, sync_status = 'pending', updated_at = ? WHERE id = ?`, new Date().toISOString(), id);
+};
+
+/** Saves today's worth for several holdings at once. */
+export const saveInvestmentValues = (values: { id: string; value: number }[]) => {
+  const now = new Date().toISOString();
+  db.withTransactionSync(() => values.forEach(({ id, value }) => updateInvestment(id, { current_value: value, value_date: now })));
+};
+
+/** New SIP terms from `month` on. An amount of 0 pauses it. Replaces any change already planned for later. */
+export const changeSip = (id: string, month: string, amount: number, day: number) => {
+  db.withTransactionSync(() => {
+    db.runSync(`DELETE FROM sip_changes WHERE investment_id = ? AND type = 'TERMS' AND month >= ?`, id, month);
+    db.runSync(
+      `INSERT INTO sip_changes (id, investment_id, type, month, monthly_amount, sip_day, created_at) VALUES (?, ?, 'TERMS', ?, ?, ?, ?)`,
+      uuidv4(), id, month, amount, day, new Date().toISOString(),
+    );
+  });
+};
+
+export const setSipSkipped = (id: string, month: string, skipped: boolean) => {
+  db.runSync(`DELETE FROM sip_changes WHERE investment_id = ? AND type = 'SKIP' AND month = ?`, id, month);
+  if (!skipped) return;
+  db.runSync(`INSERT INTO sip_changes (id, investment_id, type, month, created_at) VALUES (?, ?, 'SKIP', ?, ?)`, uuidv4(), id, month, new Date().toISOString());
 };
 
 // --- CATEGORY FUNCTIONS ---

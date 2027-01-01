@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, startOfWeek, subDays } from "date-fns";
 import { computeDynamicPFBalance } from './pfCalculator';
 import { dayInMonth, localDayKey } from './dates';
+import { valueInvestment } from './investments';
 import type { BudgetState, Expense, Account, Goal, Investment, Income, UserPreferences } from "../state/types";
 
 export const calculateAccountBalance = (account: Account, transactions: Expense[]) => {
@@ -36,18 +37,7 @@ export const calculateNetWorth = (accounts: Account[], goals: Goal[], investment
   // Real account balances derived from transactions
   const accountsTotal = accounts.reduce((sum, acc) => sum + calculateAccountBalance(acc, transactions), 0);
   
-  // Only actual invested amount, NOT projected future value
-  const investmentsActual = investments.reduce((sum, inv) => {
-    // If current_value is set (portfolio tracking), use it
-    if (inv.current_value !== undefined && inv.current_value !== null) return sum + inv.current_value;
-    // If invested_amount is set, use it
-    if (inv.invested_amount !== undefined && inv.invested_amount !== null) return sum + inv.invested_amount;
-    // Fallback: estimate from monthly_amount × months elapsed
-    const startDate = new Date(inv.startDate);
-    const now = new Date();
-    const monthsElapsed = Math.max(0, (now.getFullYear() - startDate.getFullYear()) * 12 + (now.getMonth() - startDate.getMonth()));
-    return sum + (inv.monthly_amount * Math.min(monthsElapsed, inv.tenureMonths));
-  }, 0);
+  const investmentsActual = investments.reduce((sum, investment) => sum + valueInvestment(investment).value, 0);
 
   const pfBalance = preferences?.pfConfig ? computeDynamicPFBalance(preferences.pfConfig).currentBalance : 0;
 

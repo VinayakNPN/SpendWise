@@ -4,7 +4,7 @@
   <p><b>Your Intelligent Financial Companion</b></p>
   
   <p>
-    A sophisticated, local-first personal finance management application built with <strong>React Native</strong> and <strong>Expo</strong>. Combining traditional expense tracking with cutting-edge AI insights to help you master your money.
+    A sophisticated, local-first personal finance management application built with <strong>React Native</strong> and <strong>Expo</strong>. Combining traditional expense tracking with clear, on-device insights to help you master your money.
   </p>
 
   <br />
@@ -48,7 +48,7 @@
     </td>
     <td width="50%">
       <h3>Investment Portfolio</h3>
-      <p>Manage your assets and calculate potential returns with built-in investment projection calculators. Track your SIPs, FDs, Step-up SIPs, and Mutual Funds.</p>
+      <p>Log FDs and RDs once, keep PF growing each month, and edit a SIP's amount or date without changing past instalments. Gains and losses come from the value you enter, never from an assumed return.</p>
     </td>
   </tr>
   <tr>
@@ -57,8 +57,8 @@
       <p>Define your financial milestones—whether it is a new home or an emergency fund. Track debts separately to see your true financial liabilities reduce over time.</p>
     </td>
     <td width="50%">
-      <h3>AI Financial Coach</h3>
-      <p>Get personalized, actionable financial advice powered by <strong>Groq AI (Llama 3.3)</strong>. Ask questions about your spending habits or get tips on saving.</p>
+      <h3>Insights</h3>
+      <p>See where the month went, how this week compares with the same days last week, and your largest spend. Worked out on the phone.</p>
     </td>
   </tr>
   <tr>
@@ -79,7 +79,7 @@
 - **Dynamic PF Calculator**: Track your Provident Fund growth with custom employer configurations.
 - **Category Budgets & Alerts**: Set strict monthly limits and receive push warnings when you hit 70%, 90%, and 100% of your threshold.
 - **Advanced Filtering**: Search by date ranges, specific banks, or transaction types.
-- **Offline First**: Works flawlessly without an internet connection (AI advisor requires internet).
+- **Offline First**: Works flawlessly without an internet connection.
 
 <br />
 
@@ -92,7 +92,6 @@
     <li><b>Framework:</b> <a href="https://expo.dev/">Expo</a> (React Native)</li>
     <li><b>Language:</b> <a href="https://www.typescriptlang.org/">TypeScript</a></li>
     <li><b>Database:</b> <a href="https://docs.expo.dev/versions/latest/sdk/sqlite/">expo-sqlite</a> (Local Storage)</li>
-    <li><b>AI Engine:</b> <a href="https://groq.com/">Groq Cloud API</a> (Llama 3.3 70b Versatile)</li>
     <li><b>State Management:</b> React Context API + Custom Store</li>
     <li><b>Navigation:</b> <a href="https://reactnavigation.org/">React Navigation</a></li>
     <li><b>Animations:</b> <a href="https://docs.swmansion.com/react-native-reanimated/">React Native Reanimated</a></li>
@@ -118,13 +117,7 @@ cd SpendWise
 npm install
 ```
 
-### 3. Environment Setup
-Create a `.env` file in the root directory and add your Groq API key:
-```env
-EXPO_PUBLIC_GROQ_API_KEY=your_groq_api_key_here
-```
-
-### 4. Run the application
+### 3. Run the application
 ```bash
 npx expo start
 ```
@@ -139,8 +132,8 @@ SpendWise/
 ├── SpendWise.apk      # Ready-to-install Android Application
 ├── src/
 │   ├── components/    # Reusable UI components (AddTransactionSheet, FadeInView, etc.)
-│   ├── screens/       # Main application screens (Dashboard, AI Insights, Investments, etc.)
-│   ├── services/      # Business logic (SQLite database, Groq AI integration, Notifications)
+│   ├── screens/       # Main application screens (Dashboard, Insights, Investments, etc.)
+│   ├── services/      # Business logic (SQLite database, backup, notifications)
 │   ├── state/         # App state management, ThemeContext, and queries
 │   └── utils/         # Helper functions for finance algorithms and projections
 ├── App.tsx            # Main application entry point & navigation

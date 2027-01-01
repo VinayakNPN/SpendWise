@@ -60,7 +60,7 @@ export const PFScreen = () => {
   const { preferences, setPreferences } = useAppStore();
   const pfConfig = preferences.pfConfig;
   
-  const { currentBalance, initialBalance, totalContributions, history } = computeDynamicPFBalance(pfConfig);
+  const { currentBalance, initialBalance, totalContributions, interest, history } = computeDynamicPFBalance(pfConfig);
 
   const [showModal, setShowModal] = useState(false);
   const [initBal, setInitBal] = useState(pfConfig?.initialBalance ? String(pfConfig.initialBalance) : "");
@@ -105,6 +105,10 @@ export const PFScreen = () => {
             <View style={styles.summaryCol}>
               <Text style={styles.summaryLabel}>CONTRIBUTIONS</Text>
               <Text style={styles.summarySubVal}>{formatMoney(totalContributions)}</Text>
+            </View>
+            <View style={styles.summaryCol}>
+              <Text style={styles.summaryLabel}>INTEREST (EST.)</Text>
+              <Text style={styles.summarySubVal}>{formatMoney(interest)}</Text>
             </View>
           </View>
         </View>

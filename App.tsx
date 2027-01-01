@@ -6,6 +6,11 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useFonts } from "expo-font";
+import { AnekLatin_500Medium } from "@expo-google-fonts/anek-latin/500Medium";
+import { AnekLatin_600SemiBold } from "@expo-google-fonts/anek-latin/600SemiBold";
+import { AnekLatin_700Bold } from "@expo-google-fonts/anek-latin/700Bold";
+import { AnekLatin_800ExtraBold } from "@expo-google-fonts/anek-latin/800ExtraBold";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -14,8 +19,11 @@ import { DebtScreen } from "./src/screens/DebtScreen";
 import { ActivityScreen } from "./src/screens/ActivityScreen";
 import { PFScreen } from "./src/screens/PFScreen";
 import { TransactionDetailScreen } from "./src/screens/TransactionDetailScreen";
-import { AIInsightsScreen } from "./src/screens/AIInsightsScreen";
-import { InvestmentsScreen } from "./src/screens/InvestmentsScreen";
+import { InsightsScreen } from "./src/screens/InsightsScreen";
+import { AddInvestmentScreen } from "./src/screens/invest/AddInvestmentScreen";
+import { HoldingScreen } from "./src/screens/invest/HoldingScreen";
+import { InvestScreen } from "./src/screens/invest/InvestScreen";
+import { UpdateValuesScreen } from "./src/screens/invest/UpdateValuesScreen";
 import { GoalPlannerScreen } from "./src/screens/GoalPlannerScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { NetWorthBreakdownScreen } from "./src/screens/NetWorthBreakdownScreen";
@@ -28,9 +36,9 @@ import { ReceiptQueueReviewScreen } from "./src/screens/ReceiptQueueReviewScreen
 import { AppStoreProvider } from "./src/state/AppStore";
 import { ThemeProvider, useTheme } from "./src/state/ThemeContext";
 import { initDatabase } from "./src/services/database";
-import { registerForPushNotificationsAsync } from "./src/services/notifications";
 import { handleSharedIntent } from "./src/services/shareIntentHandler";
 import { BiometricWrapper } from "./src/components/BiometricWrapper";
+import { ReminderSync } from "./src/components/ReminderSync";
 import { AppPrivacyToggle } from "./src/components/AppPrivacyToggle";
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 
@@ -38,7 +46,7 @@ import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 
 const Tab = createBottomTabNavigator();
 const DashboardStack = createNativeStackNavigator();
-const AIStack = createNativeStackNavigator();
+const InsightsStack = createNativeStackNavigator();
 const SettingsStack = createNativeStackNavigator();
 const ActivityStack = createNativeStackNavigator();
 const InvestStack = createNativeStackNavigator();
@@ -59,19 +67,22 @@ function DashboardStackNavigator() {
   );
 }
 
-function AIStackNavigator() {
+function InsightsStackNavigator() {
   return (
-    <AIStack.Navigator screenOptions={{ headerShown: false }}>
-      <AIStack.Screen name="AIHome" component={AIInsightsScreen} />
-      <AIStack.Screen name="Goals" component={GoalPlannerScreen} />
-    </AIStack.Navigator>
+    <InsightsStack.Navigator screenOptions={{ headerShown: false }}>
+      <InsightsStack.Screen name="InsightsHome" component={InsightsScreen} />
+      <InsightsStack.Screen name="Goals" component={GoalPlannerScreen} />
+    </InsightsStack.Navigator>
   );
 }
 
 function InvestStackNavigator() {
   return (
     <InvestStack.Navigator screenOptions={{ headerShown: false }}>
-      <InvestStack.Screen name="InvestHome" component={InvestmentsScreen} />
+      <InvestStack.Screen name="InvestHome" component={InvestScreen} />
+      <InvestStack.Screen name="AddInvestment" component={AddInvestmentScreen} />
+      <InvestStack.Screen name="Holding" component={HoldingScreen} />
+      <InvestStack.Screen name="UpdateValues" component={UpdateValuesScreen} />
       <InvestStack.Screen name="NetWorthBreakdown" component={NetWorthBreakdownScreen} />
     </InvestStack.Navigator>
   );
@@ -218,10 +229,10 @@ function AppContent() {
           }}
         />
         <Tab.Screen
-          name="Advisor"
-          component={AIStackNavigator}
+          name="Insights"
+          component={InsightsStackNavigator}
           options={{
-            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="creation-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="chart-bar" size={size} color={color} />,
           }}
         />
         <Tab.Screen
@@ -236,6 +247,7 @@ function AppContent() {
         />
       </Tab.Navigator>
       <AppPrivacyToggle />
+      <ReminderSync />
     </NavigationContainer>
   );
 }
@@ -256,9 +268,7 @@ const prepareDatabase = (): boolean => {
 export default function App() {
   const [isReady, setIsReady] = useState(prepareDatabase);
 
-  useEffect(() => {
-    registerForPushNotificationsAsync();
-  }, []);
+  const [fontsLoaded, fontError] = useFonts({ AnekLatin_500Medium, AnekLatin_600SemiBold, AnekLatin_700Bold, AnekLatin_800ExtraBold });
 
   if (!isReady) {
     return (
@@ -271,6 +281,9 @@ export default function App() {
       </View>
     );
   }
+
+  // If a font fails, the phone's own font is used instead of blocking the app
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <QueryClientProvider client={queryClient}>

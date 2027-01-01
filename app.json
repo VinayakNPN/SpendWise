@@ -27,10 +27,16 @@
             }
           }
         }
-      ]
+      ],
+      "expo-font",
+      "expo-notifications"
     ],
     "android": {
-      "package": "com.vinayak_52.spendwise"
+      "package": "com.vinayak_52.spendwise",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "ios": {
       "bundleIdentifier": "n",

@@ -205,7 +205,7 @@ export const GoalPlannerScreen = () => {
               {!goal.isDebt && (
                 <PressableScale
                   style={styles.sipBtn}
-                  onPress={() => navigation.navigate("Invest", { prefillGoal: goal })}
+                  onPress={() => navigation.navigate("Invest", { screen: "AddInvestment", initial: false, params: { kind: "FUND", name: goal.title } })}
                 >
                   <Text style={styles.sipBtnText}>Convert to SIP</Text>
                 </PressableScale>
